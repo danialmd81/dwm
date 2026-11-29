@@ -252,6 +252,7 @@ static const Key keys[] = {
   {0, XK_Print, spawn, SHCMD("flameshot gui")},
 
   {Mod1Mask, XK_Tab, alttabstart, {.i = +2}},
+  {Mod1Mask | ShiftMask, XK_Tab, alttabstart, {.i = -1}},
 
   {MODKEY, XK_s, setlayout, {0}},
   {MODKEY | ShiftMask, XK_s, cyclelayout, {.i = +1}},
