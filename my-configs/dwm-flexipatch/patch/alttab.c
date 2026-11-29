@@ -1,6 +1,7 @@
 int alttabn; /* move that many clients forward */
 int ntabs;   /* number of active clients in tag */
 int isalt;
+int alttabdir;
 Client** altsnext; /* array of all clients in the tag */
 Window alttabwin;
 
@@ -15,7 +16,7 @@ static int alttabclientisvalid(Monitor* m, Client* c)
     if (live == c)
       break;
 
-  return live && c->mon == m && ISVISIBLE(c) && !HIDDEN(c);
+  return live && c->mon == m && ISVISIBLE(c);
 }
 
 static void prunealttab(Monitor* m)
@@ -59,9 +60,11 @@ void alttab()
   /* Move selection index forward */
   if (ntabs > 1)
   {
-    alttabn++;
+    alttabn += alttabdir;
     if (alttabn >= ntabs)
       alttabn = 0;
+    else if (alttabn < 0)
+      alttabn = ntabs - 1;
 
     /* Update selection reference for drawing without modifying m->stack */
     m->sel = altsnext[alttabn];
@@ -110,8 +113,16 @@ void alttabend(void)
 
   if (c && alttabclientisvalid(m, c))
   {
-    focus(c);
-    restack(m);
+    if (HIDDEN(c))
+    {
+      m->sel = c;
+      restack(m);
+    }
+    else
+    {
+      focus(c);
+      restack(m);
+    }
   }
   else
   {
@@ -209,7 +220,7 @@ void alttabstart(const Arg* arg)
     ++ntabs;
   }
 
-  if (ntabs <= 1)
+  if (ntabs < 1)
     return;
 
   /* Allocate client array */
@@ -226,8 +237,9 @@ void alttabstart(const Arg* arg)
   }
 
   isalt = 1;
-  /* Automatically select the second MRU window (index 1) */
-  alttabn = 1;
+  alttabdir = arg && arg->i < 0 ? -1 : 1;
+  /* Start at the second MRU window forward or the oldest MRU window backward. */
+  alttabn = alttabdir > 0 ? (ntabs > 1 ? 1 : 0) : ntabs - 1;
   m->sel = altsnext[alttabn];
 
   /* Create and draw the alttab window */
