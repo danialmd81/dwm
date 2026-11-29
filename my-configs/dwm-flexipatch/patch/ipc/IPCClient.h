@@ -10,19 +10,20 @@ typedef struct IPCClient IPCClient;
  * This structure contains the details of an IPC Client and pointers for a
  * linked list
  */
-struct IPCClient {
+struct IPCClient
+{
   int fd;
   int subscriptions;
 
-  char *buffer;
+  char* buffer;
   uint32_t buffer_size;
 
   struct epoll_event event;
-  IPCClient *next;
-  IPCClient *prev;
+  IPCClient* next;
+  IPCClient* prev;
 };
 
-typedef IPCClient *IPCClientList;
+typedef IPCClient* IPCClientList;
 
 /**
  * Allocate memory for new IPCClient with the specified file descriptor and
@@ -32,7 +33,7 @@ typedef IPCClient *IPCClientList;
  *
  * @return Address to allocated IPCClient struct
  */
-IPCClient *ipc_client_new(int fd);
+IPCClient* ipc_client_new(int fd);
 
 /**
  * Add an IPC Client to the specified list
@@ -40,7 +41,7 @@ IPCClient *ipc_client_new(int fd);
  * @param list Address of the list to add the client to
  * @param nc Address of the IPCClient
  */
-void ipc_list_add_client(IPCClientList *list, IPCClient *nc);
+void ipc_list_add_client(IPCClientList* list, IPCClient* nc);
 
 /**
  * Remove an IPCClient from the specified list
@@ -48,7 +49,7 @@ void ipc_list_add_client(IPCClientList *list, IPCClient *nc);
  * @param list Address of the list to remove the client from
  * @param c Address of the IPCClient
  */
-void ipc_list_remove_client(IPCClientList *list, IPCClient *c);
+void ipc_list_remove_client(IPCClientList* list, IPCClient* c);
 
 /**
  * Get an IPCClient from the specified IPCClient list
@@ -56,7 +57,6 @@ void ipc_list_remove_client(IPCClientList *list, IPCClient *c);
  * @param list List to remove the client from
  * @param fd File descriptor of the IPCClient
  */
-IPCClient *ipc_list_get_client(IPCClientList list, int fd);
+IPCClient* ipc_list_get_client(IPCClientList list, int fd);
 
-#endif  // IPC_CLIENT_H_
-
+#endif // IPC_CLIENT_H_
