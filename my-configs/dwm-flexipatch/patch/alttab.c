@@ -4,24 +4,77 @@ int isalt;
 Client** altsnext; /* array of all clients in the tag */
 Window alttabwin;
 
+static int alttabclientisvalid(Monitor* m, Client* c)
+{
+  Client* live;
+
+  if (!c)
+    return 0;
+
+  for (live = m->clients; live; live = live->next)
+    if (live == c)
+      break;
+
+  return live && c->mon == m && ISVISIBLE(c) && !HIDDEN(c);
+}
+
+static void prunealttab(Monitor* m)
+{
+  Client* selected;
+  Client** pruned;
+  int i, j;
+
+  if (!ntabs || !altsnext)
+    return;
+
+  selected = alttabn >= 0 && alttabn < ntabs ? altsnext[alttabn] : NULL;
+  pruned = (Client**)ecalloc(ntabs, sizeof(Client*));
+
+  for (i = 0, j = 0; i < ntabs; i++)
+    if (alttabclientisvalid(m, altsnext[i]))
+      pruned[j++] = altsnext[i];
+
+  free(altsnext);
+  altsnext = pruned;
+  ntabs = j;
+  alttabn = 0;
+
+  if (ntabs > 0 && selected)
+  {
+    for (i = 0; i < ntabs; i++)
+      if (altsnext[i] == selected)
+      {
+        alttabn = i;
+        break;
+      }
+  }
+}
+
 void alttab()
 {
   Monitor* m = selmon;
 
-  if (!alttabwin || !altsnext || ntabs <= 0)
-    return;
+  prunealttab(m);
 
   /* Move selection index forward */
-  alttabn++;
-  if (alttabn >= ntabs)
-    alttabn = 0;
+  if (ntabs > 1)
+  {
+    alttabn++;
+    if (alttabn >= ntabs)
+      alttabn = 0;
 
-  /* Update selection reference for drawing without modifying m->stack */
-  if (altsnext[alttabn])
+    /* Update selection reference for drawing without modifying m->stack */
     m->sel = altsnext[alttabn];
+  }
+  else if (ntabs == 1)
+  {
+    alttabn = 0;
+    m->sel = altsnext[0];
+  }
 
   /* Redraw tab overlay */
-  XRaiseWindow(dpy, alttabwin);
+  if (alttabwin)
+    XRaiseWindow(dpy, alttabwin);
   drawalttab(ntabs, 0, m);
 }
 
@@ -32,6 +85,8 @@ void alttabend(void)
 
   if (!isalt)
     return;
+
+  prunealttab(m);
 
   if (altsnext && ntabs > 0)
     c = altsnext[alttabn];
@@ -53,7 +108,7 @@ void alttabend(void)
     alttabwin = 0;
   }
 
-  if (c && ISVISIBLE(c))
+  if (c && alttabclientisvalid(m, c))
   {
     focus(c);
     restack(m);
@@ -73,6 +128,9 @@ void drawalttab(int nwins, int first, Monitor* m)
   int totalheight;
   int px = m->mx;
   int py = m->my;
+
+  prunealttab(m);
+  nwins = ntabs;
 
   if (first)
   {
@@ -212,6 +270,12 @@ void alttabstart(const Arg* arg)
       {
         alttab();
       }
+    }
+    else if (handler[event.type])
+    {
+      handler[event.type](&event);
+      prunealttab(selmon);
+      drawalttab(ntabs, 0, selmon);
     }
   }
 
