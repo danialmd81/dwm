@@ -280,6 +280,7 @@ void alttabstart(const Arg* arg)
       /* Press Tab key to cycle further */
       if (event.type == KeyPress && event.xkey.keycode == tabcyclekey)
       {
+        alttabdir = event.xkey.state & ShiftMask ? -1 : 1;
         alttab();
       }
     }
