@@ -68,21 +68,21 @@ get_time_remaining() {
 }
 
 # Icon selection based on status and capacity
-if [ "$bat_status" = "Charging" ]; then
-	icon="󰂄"
-elif [ "$bat_capacity" -ge 90 ]; then
-	icon="󰁹"
-elif [ "$bat_capacity" -ge 70 ]; then
-	icon="󰂀"
-elif [ "$bat_capacity" -ge 50 ]; then
-	icon="󰁾"
-elif [ "$bat_capacity" -ge 30 ]; then
-	icon="󰁼"
-elif [ "$bat_capacity" -ge 15 ]; then
-	icon="󰁺"
-else
-	icon="󰂃"
-fi
+# if [ "$bat_status" = "Charging" ]; then
+# 	icon="󰂄"
+# elif [ "$bat_capacity" -ge 90 ]; then
+# 	icon="󰁹"
+# elif [ "$bat_capacity" -ge 70 ]; then
+# 	icon="󰂀"
+# elif [ "$bat_capacity" -ge 50 ]; then
+# 	icon="󰁾"
+# elif [ "$bat_capacity" -ge 30 ]; then
+# 	icon="󰁼"
+# elif [ "$bat_capacity" -ge 15 ]; then
+# 	icon="󰁺"
+# else
+# 	icon="󰂃"
+# fi
 
 # Output based on active display mode
 if [ "$MODE" = "time" ]; then
