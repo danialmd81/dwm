@@ -66,8 +66,8 @@ static const char* fonts[] = {
   "Noto Color Emoji:size=14:style=Bold:antialias=true:autohint=true",
 
   /* Fallbacks */
-  "JetBrainsMono NF:size=12:style=Bold:antialias=true:autohint=true",
-  "CaskaydiaCove NF:size=12:style=Bold:antialias=true:autohint=true",
+  "CaskaydiaCove Nerd Font Mono:size=12:style=Bold:antialias=true:autohint=true",
+  "JetBrainsMono Nerd Font Mono:size=12:style=Bold:antialias=true:autohint=true",
   "Vazirmatn:size=12:style=Bold:antialias=true:autohint=true",
 };
 static const char dmenufont[] = "JetBrainsMono NFM:size=11:antialias=true:autohint=true";
@@ -129,7 +129,7 @@ static char* colors[][ColCount] = {
 
 /* Tags */
 static char* tagicons[][NUMTAGS] = {
-  [DEFAULT_TAGS] = {"󰨞", "", "󰢹", "", "5:...", "6", "7", "8", "9"},
+  [DEFAULT_TAGS] = {"󰨞", "", "󰢹", "", "...", "6", "7", "8", "9"},
   // [DEFAULT_TAGS] = {"1:DEV", "2:DIR", "3:RDP", "4:WEB", "5:...", "6", "7", "8", "9"},
   // [DEFAULT_TAGS] = {"1:CORE", "2:DATA", "3:CORP", "4:IDLE", "5:...", "6", "7", "8", "9"},
   [ALTERNATIVE_TAGS] = {"A", "B", "C", "D", "E", "F", "G", "H", "I"},

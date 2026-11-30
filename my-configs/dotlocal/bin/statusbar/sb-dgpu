@@ -51,7 +51,7 @@ esac
 # icon="🎮"
 # icon="G"
 # icon="󰢮"
-icon="󰾲"
+# icon="󰾲"
 
 # 3. CRUCIAL GATE: If not active, print OFF and stop immediately
 if [ "$PWR_STATE" != "active" ]; then

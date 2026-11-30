@@ -54,7 +54,7 @@ MODE=$(cat "$STATE_FILE" 2>/dev/null || echo "percent")
 # icon="🧠"
 # icon="R"
 # icon=""
-icon="󰘚"
+# icon="󰘚"
 
 mem_total=$(awk '/MemTotal:/ {print $2}' /proc/meminfo)
 mem_available=$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)

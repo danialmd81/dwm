@@ -89,7 +89,7 @@ get_cpu_freq() {
 # icon="C"
 # icon="⚙️"
 # icon="󰍛"
-icon=""
+# icon=""
 
 case "$MODE" in
 "temp")
