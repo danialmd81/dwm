@@ -129,7 +129,8 @@ static char* colors[][ColCount] = {
 
 /* Tags */
 static char* tagicons[][NUMTAGS] = {
-  [DEFAULT_TAGS] = {"󰨞", "", "󰢹", "", "...", "6", "7", "8", "9"},
+  [DEFAULT_TAGS] = {"1", "2", "3", "4", "5", "6", "7", "8", "9"},
+  // [DEFAULT_TAGS] = {"󰨞", "", "󰢹", "", "...", "6", "7", "8", "9"},
   // [DEFAULT_TAGS] = {"1:DEV", "2:DIR", "3:RDP", "4:WEB", "5:...", "6", "7", "8", "9"},
   // [DEFAULT_TAGS] = {"1:CORE", "2:DATA", "3:CORP", "4:IDLE", "5:...", "6", "7", "8", "9"},
   [ALTERNATIVE_TAGS] = {"A", "B", "C", "D", "E", "F", "G", "H", "I"},
@@ -149,8 +150,8 @@ static const Rule rules[] = {
 
   // google-chrome
   RULE(.class = "Google-chrome", .tags = 1 << 0)
-  // // vscode
-  // RULE(.class = "com.microsoft.vscode", .tags = 1 << 0)
+  // vscode
+  RULE(.class = "com.microsoft.vscode", .tags = 1 << 0)
 
   // Nautilus
   RULE(.class = "org.gnome.Nautilus", .tags = 1 << 1)
