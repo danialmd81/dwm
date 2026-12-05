@@ -154,6 +154,8 @@ static const Rule rules[] = {
 
   // Nautilus
   RULE(.class = "org.gnome.Nautilus", .tags = 1 << 1)
+  // Thunar
+  RULE(.class = "thunar", .tags = 1 << 1)
 
   // Remmina
   RULE(.class = "org.remmina.Remmina", .tags = 1 << 2)
@@ -240,7 +242,7 @@ static const Key keys[] = {
   {MODKEY, XK_Return, spawn, {.v = termcmd}},
   {MODKEY, XK_Delete, spawn, {.v = powercmd}},
   {MODKEY, XK_e, spawn, SHCMD("mailspring")},
-  {MODKEY, XK_f, spawn, SHCMD("nautilus")},
+  {MODKEY, XK_f, spawn, SHCMD("thunar")},
   {MODKEY, XK_c, spawn, SHCMD("google-chrome-stable")},
   {MODKEY, XK_r, spawn, SHCMD("firefox")},
   {MODKEY | ControlMask, XK_r, spawn, SHCMD("firefox -P mk")},
