@@ -50,7 +50,7 @@ int click_flexwintitle(Bar* bar, Arg* arg, BarArg* a)
 Client* flextitledrawarea(Monitor* m, Client* c, int x, int r, int w, int max_clients, int scheme, int draw_tiled, int draw_hidden, int draw_floating, int passx, void (*tabfn)(Monitor*, Client*, int, int, int, int, Arg* arg, BarArg* barg), Arg* arg, BarArg* barg)
 {
   int i;
-  for (i = 0; c && i < max_clients; c = c->snext)
+  for (i = 0; c && i < max_clients; c = c->next)
   {
     if (ISVISIBLE(c) && ((draw_tiled && !c->isfloating && !HIDDEN(c)) || (draw_floating && c->isfloating && !HIDDEN(c)) || (draw_hidden && HIDDEN(c))))
     {
@@ -64,14 +64,33 @@ Client* flextitledrawarea(Monitor* m, Client* c, int x, int r, int w, int max_cl
 
 int getschemefor(Monitor* m, int group, int activegroup)
 {
-  if (group == GRP_HIDDEN)
+  switch (group)
+  {
+  case GRP_NOSELECTION:
+  case GRP_MASTER:
+  case GRP_STACK1:
+  case GRP_STACK2:
+    if (m->lt[m->sellt]->arrange == &tile)
+      return (activegroup ? SchemeFlexActTTB : SchemeFlexInaTTB);
+    if (m->lt[m->sellt]->arrange == &monocle)
+      return (activegroup ? SchemeFlexActMONO : SchemeFlexInaMONO);
+    return SchemeTitleNorm;
+  case GRP_HIDDEN:
     return SchemeHidNorm;
-
+  case GRP_FLOAT:
+    return (activegroup ? SchemeFlexActFloat : SchemeFlexInaFloat);
+  }
   return SchemeTitleNorm;
 }
 
 int getselschemefor(int scheme)
 {
+  if (scheme == SchemeFlexActFloat || scheme == SchemeFlexInaFloat)
+    return SchemeFlexSelFloat;
+  if (scheme >= SchemeFlexInaTTB)
+    return scheme + SchemeFlexInaTTB - SchemeFlexActTTB;
+  if (scheme >= SchemeFlexActTTB)
+    return scheme + SchemeFlexSelTTB - SchemeFlexActTTB;
   return SchemeTitleSel;
 }
 
@@ -84,7 +103,7 @@ void flextitledraw(Monitor* m, Client* c, int unused, int x, int w, int tabschem
   int tx = x;
   int tw = w;
 
-  int clientscheme = (c == selmon->sel && HIDDEN(c) ? SchemeHidSel : HIDDEN(c) ? SchemeHidNorm : c == selmon->sel ? SchemeTitleSel : c->isurgent ? SchemeUrg : SchemeTitleNorm);
+  int clientscheme = (c == selmon->sel && HIDDEN(c) ? SchemeHidSel : HIDDEN(c) ? SchemeHidNorm : c == selmon->sel ? getselschemefor(tabscheme) : c->isurgent ? SchemeUrg : tabscheme);
 
   drw_setscheme(drw, scheme[clientscheme]);
   XSetWindowBorder(dpy, c->win, scheme[clientscheme][ColBorder].pixel);
@@ -101,13 +120,11 @@ void flextitledraw(Monitor* m, Client* c, int unused, int x, int w, int tabschem
   drw_text(drw, tx, a->y, tw, a->h, 0, c->name, 0, False);
   drawstateindicator(m, c, 1, x + 2, a->y, w, a->h, 0, 0, 0);
 
-  /* Draw vertical separator on inactive window titles */
-  if (c != selmon->sel && sep_width > 0)
+  if (FLEXWINTITLE_BORDERS)
   {
-    Clr sep_clr;
-    drw_clr_create(drw, &sep_clr, sepcolor);
-    XSetForeground(drw->dpy, drw->gc, sep_clr.pixel);
-    XFillRectangle(drw->dpy, drw->drawable, drw->gc, x + w - sep_width, a->y + sep_padding, sep_width, (a->h > 2 * sep_padding ? a->h - (2 * sep_padding) : a->h));
+    XSetForeground(drw->dpy, drw->gc, scheme[SchemeSel][ColBorder].pixel);
+    XFillRectangle(drw->dpy, drw->drawable, drw->gc, x, a->y, 1, a->h);
+    XFillRectangle(drw->dpy, drw->drawable, drw->gc, x + w - (x + w >= a->w ? 1 : 0), a->y, 1, a->h);
   }
 
   /* Optional tags icons */
@@ -148,7 +165,7 @@ int flextitlecalculate(Monitor* m, int offx, int tabw, int passx, void (*tabfn)(
   int mas_x = offx, st1_x = offx, st2_x = offx, hid_x = offx, flt_x = offx;
   int mas_w, st1_w, st2_w, hid_w;
 
-  for (i = 0, c = m->stack; c; c = c->snext)
+  for (i = 0, c = m->clients; c; c = c->next)
   {
     if (!ISVISIBLE(c))
       continue;
@@ -202,22 +219,24 @@ int flextitlecalculate(Monitor* m, int offx, int tabw, int passx, void (*tabfn)(
     fulllayout = 1;
 
   num = tabw;
-  c = m->stack;
+  c = m->clients;
 
   /* floating mode */
   if ((fulllayout && FLEXWINTITLE_FLOATWEIGHT > 0) || clientsnmaster + clientsnstack == 0 || !m->lt[m->sellt]->arrange)
   {
     den = clientsnmaster + clientsnstack + clientsnstack2 + clientsnfloating + clientsnhidden;
     w = num / den;
-    r = num % den;
-    c = flextitledrawarea(m, c, mas_x, r, w, den, SchemeTitleNorm, 1, FLEXWINTITLE_HIDDENWEIGHT, FLEXWINTITLE_FLOATWEIGHT, passx, tabfn, arg, barg);
+    r = num % den;                                                                                                                                                                                          // rest
+    c = flextitledrawarea(m, c, mas_x, r, w, den, !m->lt[m->sellt]->arrange ? SchemeFlexActFloat : SCHEMEFOR(GRP_MASTER), 1, FLEXWINTITLE_HIDDENWEIGHT, FLEXWINTITLE_FLOATWEIGHT, passx, tabfn, arg, barg); // floating
+    /* no master and stack mode, e.g. monocole, grid layouts, fibonacci */
   }
   else if (fulllayout)
   {
     den = clientsnmaster + clientsnstack + clientsnstack2 + clientsnhidden;
     w = num / den;
-    r = num % den;
-    c = flextitledrawarea(m, c, mas_x, r, w, den, SchemeTitleNorm, 1, FLEXWINTITLE_HIDDENWEIGHT, 0, passx, tabfn, arg, barg);
+    r = num % den;                                                                                                                  // rest
+    c = flextitledrawarea(m, c, mas_x, r, w, den, SCHEMEFOR(GRP_MASTER), 1, FLEXWINTITLE_HIDDENWEIGHT, 0, passx, tabfn, arg, barg); // full
+    /* tiled mode */
   }
   else
   {
@@ -286,18 +305,18 @@ int flextitlecalculate(Monitor* m, int offx, int tabw, int passx, void (*tabfn)(
     }
 
     flt_x = hid_x + hid_w;
-    c = flextitledrawarea(m, c, mas_x, rr, w * FLEXWINTITLE_MASTERWEIGHT + rw, clientsnmaster, SchemeTitleNorm, 1, 0, 0, passx, tabfn, arg, barg);
+    c = flextitledrawarea(m, c, mas_x, rr, w * FLEXWINTITLE_MASTERWEIGHT + rw, clientsnmaster, SCHEMEFOR(GRP_MASTER), 1, 0, 0, passx, tabfn, arg, barg); // master
     rr -= clientsnmaster;
-    c = flextitledrawarea(m, c, st1_x, rr, w * FLEXWINTITLE_STACKWEIGHT + rw, clientsnstack, SchemeTitleNorm, 1, 0, 0, passx, tabfn, arg, barg);
+    c = flextitledrawarea(m, c, st1_x, rr, w * FLEXWINTITLE_STACKWEIGHT + rw, clientsnstack, SCHEMEFOR(GRP_STACK1), 1, 0, 0, passx, tabfn, arg, barg); // stack1
     rr -= clientsnstack;
     if (clientsnstack2)
     {
-      c = flextitledrawarea(m, c, st2_x, rr, w * FLEXWINTITLE_STACKWEIGHT + rw, clientsnstack2, SchemeTitleNorm, 1, 0, 0, passx, tabfn, arg, barg);
+      c = flextitledrawarea(m, c, st2_x, rr, w * FLEXWINTITLE_STACKWEIGHT + rw, clientsnstack2, SCHEMEFOR(GRP_STACK2), 1, 0, 0, passx, tabfn, arg, barg); // stack2
       rr -= clientsnstack2;
     }
-    c = flextitledrawarea(m, m->stack, hid_x, rr, w * FLEXWINTITLE_HIDDENWEIGHT + rw, clientsnhidden, SCHEMEFOR(GRP_HIDDEN), 0, 1, 0, passx, tabfn, arg, barg);
+    c = flextitledrawarea(m, m->clients, hid_x, rr, w * FLEXWINTITLE_HIDDENWEIGHT + rw, clientsnhidden, SCHEMEFOR(GRP_HIDDEN), 0, 1, 0, passx, tabfn, arg, barg); // hidden
     rr -= clientsnhidden;
-    c = flextitledrawarea(m, m->stack, flt_x, rr, w * FLEXWINTITLE_FLOATWEIGHT + rw, clientsnfloating, SchemeTitleNorm, 0, 0, 1, passx, tabfn, arg, barg);
+    c = flextitledrawarea(m, m->clients, flt_x, rr, w * FLEXWINTITLE_FLOATWEIGHT + rw, clientsnfloating, SCHEMEFOR(GRP_FLOAT), 0, 0, 1, passx, tabfn, arg, barg); // floating
   }
   return 1;
 }

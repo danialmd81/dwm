@@ -51,11 +51,6 @@ static int tagindicatortype = INDICATOR_TOP_LEFT_SQUARE;
 static int tiledindicatortype = INDICATOR_NONE;
 static int floatindicatortype = INDICATOR_TOP_LEFT_SQUARE;
 
-/* Separator settings */
-static char sepcolor[] = "#444444";        /* Separator line color */
-static const unsigned int sep_width = 1;   /* Line width in pixels */
-static const unsigned int sep_padding = 4; /* Top/bottom vertical padding in pixels */
-
 /* Fonts */
 static const char* fonts[] = {
   /* Primary text font */
@@ -114,6 +109,16 @@ static char urgbgcolor[] = "#222222";
 static char urgbordercolor[] = "#ff0000";
 static char urgfloatcolor[] = "#db8fd9";
 
+static char normTTBbgcolor[] = "#222222";
+static char normMONObgcolor[] = "#222222";
+static char normfloatbgcolor[] = "#222222";
+static char actTTBbgcolor[] = "#222222";
+static char actMONObgcolor[] = "#222222";
+static char actfloatbgcolor[] = "#222222";
+static char selTTBbgcolor[] = "#444444";
+static char selMONObgcolor[] = "#444444";
+static char selfloatbgcolor[] = "#444444";
+
 static char* colors[][ColCount] = {
   /*                       fg                bg                border                float */
   [SchemeNorm] = {normfgcolor, normbgcolor, normbordercolor, normfloatcolor},
@@ -125,6 +130,15 @@ static char* colors[][ColCount] = {
   [SchemeHidNorm] = {hidnormfgcolor, hidnormbgcolor, c000000, c000000},
   [SchemeHidSel] = {hidselfgcolor, hidselbgcolor, c000000, c000000},
   [SchemeUrg] = {urgfgcolor, urgbgcolor, urgbordercolor, urgfloatcolor},
+  [SchemeFlexActTTB] = {titleselfgcolor, actTTBbgcolor, actTTBbgcolor, c000000},
+  [SchemeFlexActMONO] = {titleselfgcolor, actMONObgcolor, actMONObgcolor, c000000},
+  [SchemeFlexActFloat] = {titleselfgcolor, actfloatbgcolor, actfloatbgcolor, c000000},
+  [SchemeFlexInaTTB] = {titlenormfgcolor, normTTBbgcolor, normTTBbgcolor, c000000},
+  [SchemeFlexInaMONO] = {titlenormfgcolor, normMONObgcolor, normMONObgcolor, c000000},
+  [SchemeFlexInaFloat] = {titlenormfgcolor, normfloatbgcolor, normfloatbgcolor, c000000},
+  [SchemeFlexSelTTB] = {titleselfgcolor, selTTBbgcolor, selTTBbgcolor, c000000},
+  [SchemeFlexSelMONO] = {titleselfgcolor, selMONObgcolor, selMONObgcolor, c000000},
+  [SchemeFlexSelFloat] = {titleselfgcolor, selfloatbgcolor, selfloatbgcolor, c000000},
 };
 
 /* Tags
@@ -331,7 +345,7 @@ static const Key keys[] = {
 static const Button buttons[] = {
   /* click                event mask           button          function        argument */
   {ClkLtSymbol, 0, Button1, setlayout, {0}},
-  {ClkLtSymbol, 0, Button3, setlayout, {.v = &layouts[1]}},
+  {ClkLtSymbol, 0, Button3, setlayout, {.v = &layouts[2]}},
   {ClkWinTitle, 0, Button1, togglewin, {0}},
   {ClkWinTitle, 0, Button3, showhideclient, {0}},
   {ClkWinTitle, 0, Button2, zoom, {0}},

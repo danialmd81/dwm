@@ -1,298 +1,324 @@
-int alttabn; /* move that many clients forward */
-int ntabs;   /* number of active clients in tag */
-int isalt;
-int alttabdir;
-Client** altsnext; /* array of all clients in the tag */
-Window alttabwin;
+#include <time.h>
 
-static int alttabclientisvalid(Monitor* m, Client* c)
+#define ALTTAB_GRAB_TRIES 1000
+
+static struct
 {
-  Client* live;
+  Monitor* mon;
+  Client** clients; /* MRU snapshot of the visible clients on mon */
+  Window win;
+  int n;    /* number of entries in clients */
+  int sel;  /* index of the highlighted entry */
+  int top;  /* index of the first visible row */
+  int rows; /* number of rows that fit in the popup */
+  int w, h; /* popup size */
+  int active;
+} at;
 
-  if (!c)
-    return 0;
+static int alttabmonisvalid(void)
+{
+  const Monitor* m;
 
-  for (live = m->clients; live; live = live->next)
-    if (live == c)
-      break;
-
-  return live && c->mon == m && ISVISIBLE(c);
+  for (m = mons; m; m = m->next)
+    if (m == at.mon)
+      return 1;
+  return 0;
 }
 
-static void prunealttab(Monitor* m)
+static int alttabclientisvalid(const Client* c)
 {
-  Client* selected;
-  Client** pruned;
+  const Client* live;
+
+  for (live = at.mon->clients; live; live = live->next)
+    if (live == c)
+      return c->mon == at.mon && ISVISIBLE(c);
+  return 0;
+}
+
+/* Drop clients that vanished or became invisible, in place. Returns 1 if anything changed. */
+static int alttabprune(void)
+{
+  Client* selected = at.n ? at.clients[at.sel] : NULL;
   int i, j;
 
-  if (!ntabs || !altsnext)
+  for (i = j = 0; i < at.n; i++)
+    if (alttabclientisvalid(at.clients[i]))
+      at.clients[j++] = at.clients[i];
+
+  if (j == at.n)
+    return 0;
+
+  at.n = j;
+  at.sel = 0;
+  for (i = 0; i < at.n; i++)
+    if (at.clients[i] == selected)
+    {
+      at.sel = i;
+      break;
+    }
+  return 1;
+}
+
+static void alttabscroll(void)
+{
+  if (at.sel < at.top)
+    at.top = at.sel;
+  else if (at.sel >= at.top + at.rows)
+    at.top = at.sel - at.rows + 1;
+  if (at.top > at.n - at.rows)
+    at.top = MAX(at.n - at.rows, 0);
+}
+
+static void alttabdrawrow(int i)
+{
+  int y = (i - at.top) * (int)htabitem;
+
+  drw_setscheme(drw, scheme[i == at.sel ? SchemeSel : SchemeNorm]);
+  drw_text(drw, 0, y, at.w, htabitem, lrpad / 2, at.clients[i]->name, 0, 0);
+  XCopyArea(dpy, drw->drawable, at.win, drw->gc, 0, y, at.w, htabitem, 0, y);
+}
+
+static void alttabdrawall(void)
+{
+  int i, end = MIN(at.top + at.rows, at.n);
+
+  if (!at.win)
+    return;
+  for (i = at.top; i < end; i++)
+    alttabdrawrow(i);
+  XFlush(dpy);
+}
+
+/* Make the highlighted entry the monitor selection and refresh everything that shows it. */
+static void alttabsync(void)
+{
+  if (!at.n)
+    return;
+  at.mon->sel = at.clients[at.sel];
+  drawbar(at.mon);
+}
+
+/* Compute popup geometry for the current number of entries. */
+static void alttabgeom(int* x, int* y)
+{
+  Monitor* m = at.mon;
+
+  at.w = MIN((int)maxwtab, m->mw);
+  at.rows = MAX(MIN(at.n, m->mh / (int)htabitem), 1);
+  at.h = at.rows * htabitem;
+
+  *x = m->mx;
+  *y = m->my;
+  if (tabposx == 1)
+    *x += (m->mw - at.w) / 2;
+  else if (tabposx == 2)
+    *x += m->mw - at.w;
+  if (tabposy == 1)
+    *y += (m->mh - at.h) / 2;
+  else if (tabposy == 2)
+    *y += m->mh - at.h;
+}
+
+static void alttabcreatewin(void)
+{
+  XSetWindowAttributes wa = {
+    .override_redirect = True,
+    .background_pixmap = ParentRelative,
+    .event_mask = ExposureMask,
+  };
+  int x, y;
+
+  alttabgeom(&x, &y);
+  at.win = XCreateWindow(dpy, root, x, y, at.w, at.h, 2, DefaultDepth(dpy, screen), CopyFromParent, DefaultVisual(dpy, screen), CWOverrideRedirect | CWBackPixmap | CWEventMask, &wa);
+  XDefineCursor(dpy, at.win, cursor[CurNormal]->cursor);
+  XMapRaised(dpy, at.win);
+}
+
+static void alttabrelayout(void)
+{
+  int x, y;
+
+  alttabgeom(&x, &y);
+  XMoveResizeWindow(dpy, at.win, x, y, at.w, at.h);
+  alttabscroll();
+  alttabdrawall();
+}
+
+static void alttabstep(int dir)
+{
+  int prev = at.sel, prevtop = at.top;
+
+  if (at.n < 2)
     return;
 
-  selected = alttabn >= 0 && alttabn < ntabs ? altsnext[alttabn] : NULL;
-  pruned = (Client**)ecalloc(ntabs, sizeof(Client*));
+  at.sel = (at.sel + dir + at.n) % at.n;
+  alttabscroll();
+  alttabsync();
 
-  for (i = 0, j = 0; i < ntabs; i++)
-    if (alttabclientisvalid(m, altsnext[i]))
-      pruned[j++] = altsnext[i];
-
-  free(altsnext);
-  altsnext = pruned;
-  ntabs = j;
-  alttabn = 0;
-
-  if (ntabs > 0 && selected)
+  if (at.top != prevtop)
+    alttabdrawall();
+  else
   {
-    for (i = 0; i < ntabs; i++)
-      if (altsnext[i] == selected)
-      {
-        alttabn = i;
-        break;
-      }
+    alttabdrawrow(prev);
+    alttabdrawrow(at.sel);
+    XFlush(dpy);
   }
 }
 
-void alttab()
+static int alttabsnapshot(Monitor* m)
 {
-  Monitor* m = selmon;
+  Client* c;
+  int n = 0;
 
-  prunealttab(m);
+  for (c = m->stack; c; c = c->snext)
+    if (ISVISIBLE(c))
+      n++;
+  if (!n)
+    return 0;
 
-  /* Move selection index forward */
-  if (ntabs > 1)
+  at.clients = ecalloc(n, sizeof(*at.clients));
+  for (c = m->stack; c; c = c->snext)
+    if (ISVISIBLE(c))
+      at.clients[at.n++] = c;
+  return 1;
+}
+
+static int alttabgrab(void)
+{
+  struct timespec ts = {.tv_sec = 0, .tv_nsec = 1000000};
+  int i;
+
+  for (i = 0; i < ALTTAB_GRAB_TRIES; i++)
   {
-    alttabn += alttabdir;
-    if (alttabn >= ntabs)
-      alttabn = 0;
-    else if (alttabn < 0)
-      alttabn = ntabs - 1;
-
-    /* Update selection reference for drawing without modifying m->stack */
-    m->sel = altsnext[alttabn];
+    if (XGrabKeyboard(dpy, root, True, GrabModeAsync, GrabModeAsync, CurrentTime) == GrabSuccess)
+      return 1;
+    nanosleep(&ts, NULL);
   }
-  else if (ntabs == 1)
+  return 0;
+}
+
+/* Events that would move focus/selection behind our back while the switcher is open. */
+static int alttabignored(int type)
+{
+  switch (type)
   {
-    alttabn = 0;
-    m->sel = altsnext[0];
+  case ButtonPress:
+  case ButtonRelease:
+  case EnterNotify:
+  case LeaveNotify:
+  case MotionNotify:
+  case FocusIn:
+  case FocusOut:
+    return 1;
   }
+  return 0;
+}
 
-  /* Redraw tab overlay */
-  if (alttabwin)
-    XRaiseWindow(dpy, alttabwin);
-  drawalttab(ntabs, 0, m);
+static void alttabloop(void)
+{
+  XEvent ev;
+
+  for (;;)
+  {
+    XNextEvent(dpy, &ev);
+
+    if (ev.type == KeyRelease)
+    {
+      if (ev.xkey.keycode == tabmodkey)
+        return;
+      continue;
+    }
+    if (ev.type == KeyPress)
+    {
+      if (ev.xkey.keycode == tabcyclekey)
+        alttabstep(ev.xkey.state & ShiftMask ? -1 : 1);
+      continue;
+    }
+    if (ev.type == Expose && ev.xexpose.window == at.win)
+    {
+      if (ev.xexpose.count == 0)
+        alttabdrawall();
+      continue;
+    }
+    if (alttabignored(ev.type) || !handler[ev.type])
+      continue;
+
+    handler[ev.type](&ev);
+
+    if (!running || !alttabmonisvalid())
+      return;
+    if (alttabprune())
+    {
+      if (!at.n)
+        return;
+      alttabrelayout();
+    }
+    else if (ev.type == PropertyNotify && ev.xproperty.window != root)
+      alttabdrawall();
+    else if (ev.type == MapRequest)
+      XRaiseWindow(dpy, at.win);
+
+    /* Handlers such as unmanage() or focus() may have reset the selection. */
+    if (at.mon->sel != at.clients[at.sel])
+      alttabsync();
+  }
 }
 
 void alttabend(void)
 {
-  Monitor* m = selmon;
+  Monitor* m = at.mon;
   Client* c = NULL;
 
-  if (!isalt)
+  if (!at.active)
     return;
 
-  prunealttab(m);
-
-  if (altsnext && ntabs > 0)
-    c = altsnext[alttabn];
-
-  /* Free client array */
-  if (altsnext)
+  if (alttabmonisvalid())
   {
-    free(altsnext);
-    altsnext = NULL;
-  }
-
-  /* Destroy popup overlay */
-  isalt = 0;
-  ntabs = 0;
-  if (alttabwin)
-  {
-    XUnmapWindow(dpy, alttabwin);
-    XDestroyWindow(dpy, alttabwin);
-    alttabwin = 0;
-  }
-
-  if (c && alttabclientisvalid(m, c))
-  {
-    if (HIDDEN(c))
-    {
-      m->sel = c;
-      restack(m);
-    }
-    else
-    {
-      focus(c);
-      restack(m);
-    }
+    alttabprune();
+    if (at.n)
+      c = at.clients[at.sel];
   }
   else
+    m = selmon;
+
+  free(at.clients);
+  if (at.win)
   {
-    focus(NULL);
-    restack(m);
+    XUnmapWindow(dpy, at.win);
+    XDestroyWindow(dpy, at.win);
   }
-}
+  memset(&at, 0, sizeof(at));
 
-void drawalttab(int nwins, int first, Monitor* m)
-{
-  Client* c;
-  int i, h;
-  int y = 0;
-  int totalheight;
-  int px = m->mx;
-  int py = m->my;
-
-  prunealttab(m);
-  nwins = ntabs;
-
-  if (first)
-  {
-    XSetWindowAttributes wa = {.override_redirect = True, .background_pixmap = ParentRelative, .event_mask = ButtonPressMask | ExposureMask};
-
-    /* calculate total height based on number of items */
-    totalheight = ntabs * htabitem;
-
-    /* decide position of tabwin */
-    if (tabposx == 1)
-      px = m->mx + (m->mw / 2) - (maxwtab / 2);
-    else if (tabposx == 2)
-      px = m->mx + m->mw - maxwtab;
-
-    if (tabposy == 1)
-      py = m->my + (m->mh / 2) - (totalheight / 2);
-    else if (tabposy == 2)
-      py = m->my + m->mh - totalheight;
-
-    alttabwin = XCreateWindow(dpy, root, px, py, maxwtab, totalheight, 2, DefaultDepth(dpy, screen), CopyFromParent, DefaultVisual(dpy, screen), CWOverrideRedirect | CWBackPixmap | CWEventMask, &wa);
-
-    XDefineCursor(dpy, alttabwin, cursor[CurNormal]->cursor);
-    XMapRaised(dpy, alttabwin);
-  }
-
-  if (!alttabwin)
-    return;
-
-  /* Clear the window before drawing */
-  XClearWindow(dpy, alttabwin);
-
-  if (ntabs > 0)
-  {
-    h = htabitem; /* use htabitem for each item height */
-
-    for (i = 0; i < ntabs; i++)
-    {
-      c = altsnext[i];
-      if (!c || !ISVISIBLE(c))
-        continue;
-
-      /* highlight the currently selected client */
-      drw_setscheme(drw, scheme[c == m->sel ? SchemeSel : SchemeNorm]);
-      drw_text(drw, 0, y, maxwtab, h, 0, c->name, 0, 0);
-      y += h;
-    }
-  }
-
-  drw_setscheme(drw, scheme[SchemeNorm]);
-  drw_map(drw, alttabwin, 0, 0, maxwtab, ntabs * htabitem);
+  if (c && HIDDEN(c))
+    m->sel = c;
+  else
+    focus(c);
+  restack(m);
 }
 
 void alttabstart(const Arg* arg)
 {
-  Client* c;
-  Monitor* m = selmon;
-  int grabbed;
-  int i;
+  int dir = arg && arg->i < 0 ? -1 : 1;
 
-  altsnext = NULL;
-  if (alttabwin)
-    alttabend();
+  alttabend();
 
-  if (isalt == 1)
-  {
-    alttabend();
+  at.mon = selmon;
+  if (!alttabsnapshot(at.mon))
     return;
-  }
+  at.active = 1;
 
-  /* Count visible clients */
-  ntabs = 0;
-  for (c = m->clients; c; c = c->next)
+  /* Forward starts at the previous MRU window, backward at the oldest one. */
+  at.sel = dir > 0 ? (at.n > 1) : at.n - 1;
+
+  alttabcreatewin();
+  alttabscroll();
+  alttabsync();
+  alttabdrawall();
+
+  if (alttabgrab())
   {
-    if (!ISVISIBLE(c))
-      continue;
-    ++ntabs;
+    alttabloop();
+    XUngrabKeyboard(dpy, CurrentTime);
   }
-
-  if (ntabs < 1)
-    return;
-
-  /* Allocate client array */
-  altsnext = (Client**)malloc(ntabs * sizeof(Client*));
-  if (!altsnext)
-    return;
-
-  /* Snapshot current MRU stack order into array */
-  for (i = 0, c = m->stack; c; c = c->snext)
-  {
-    if (!ISVISIBLE(c))
-      continue;
-    altsnext[i++] = c;
-  }
-
-  isalt = 1;
-  alttabdir = arg && arg->i < 0 ? -1 : 1;
-  /* Start at the second MRU window forward or the oldest MRU window backward. */
-  alttabn = alttabdir > 0 ? (ntabs > 1 ? 1 : 0) : ntabs - 1;
-  m->sel = altsnext[alttabn];
-
-  /* Create and draw the alttab window */
-  drawalttab(ntabs, 1, m);
-
-  /* Grab keyboard */
-  struct timespec ts = {.tv_sec = 0, .tv_nsec = 1000000};
-  grabbed = 1;
-  for (i = 0; i < 1000; i++)
-  {
-    if (XGrabKeyboard(dpy, root, True, GrabModeAsync, GrabModeAsync, CurrentTime) == GrabSuccess)
-      break;
-    nanosleep(&ts, NULL);
-    if (i == 1000 - 1)
-      grabbed = 0;
-  }
-
-  if (grabbed == 0)
-  {
-    alttabend();
-    return;
-  }
-
-  /* Event loop */
-  XEvent event;
-  while (grabbed)
-  {
-    XNextEvent(dpy, &event);
-
-    if (event.type == KeyPress || event.type == KeyRelease)
-    {
-      /* Release Alt key to exit and apply selection */
-      if (event.type == KeyRelease && event.xkey.keycode == tabmodkey)
-      {
-        break;
-      }
-
-      /* Press Tab key to cycle further */
-      if (event.type == KeyPress && event.xkey.keycode == tabcyclekey)
-      {
-        alttabdir = event.xkey.state & ShiftMask ? -1 : 1;
-        alttab();
-      }
-    }
-    else if (handler[event.type])
-    {
-      handler[event.type](&event);
-      prunealttab(selmon);
-      drawalttab(ntabs, 0, selmon);
-    }
-  }
-
-  /* Cleanup & finalize focus/stack */
-  XUngrabKeyboard(dpy, CurrentTime);
   alttabend();
 }
