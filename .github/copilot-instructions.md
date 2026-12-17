@@ -9,76 +9,50 @@
 
 ## Repository layout
 
-- This repository is a personal X11 desktop integration setup built around four submodules:
-  - `dwm-flexipatch/` — modified `dwm` window manager.
-  - `dwmblocks-async/` — asynchronous status bar.
-  - `dmenu-flexipatch/` — application/menu launcher.
-  - `flexipatch-finalizer/` — optional destructive tool for stripping disabled flexipatches.
-- `my-configs/` contains tracked copies/snapshots of this user's local configuration and scripts, including the active dwm and dmenu configs and commands normally installed under `~/.local/bin`.
-- `my-configs/` is the only writable area. Submodule contents and root files are read-only unless the user explicitly overrides this rule.
+- Four upstream submodules are kept as **read-only references**: `dwm-flexipatch/`, `dmenu-flexipatch/`, `dwmblocks-async/`, and `flexipatch-finalizer/`.
+- `my-configs/` holds the user's tracked, personalized sources, which are what actually gets built and installed:
+  - `my-configs/dwm-flexipatch/` and `my-configs/dmenu-flexipatch/` are **finalized** trees. `flexipatch-finalizer` was run, so there are no `*_PATCH` `#if` guards, and only enabled patch code remains in `patch/`. The tree has no `patches.h`.
+  - `my-configs/patches.h` is the dwm patch-selection snapshot that was used to produce the finalized tree. It is reference/history and is not compiled.
+  - `my-configs/dwmblocks-async/` is a full copy of the status bar with the personal `config.h`.
+  - `my-configs/dotlocal/` mirrors `~/.local/` (`bin/` scripts, `bin/statusbar/sb-*` blocks, `share/dwm/autostart.sh`). The same pattern applies to `dotconfig/` (`~/.config`), `dotprofile`/`dotzshrc`, and `etc/` (`/etc`).
+  - `my-configs/c/lock-monitor/monitor.c` is the source of the `dotlocal/bin/monitor-caps-num-lock` ELF binary (Xlib/XKB, link with `-lX11`).
 
 ## Build and run commands
 
-Run component Make targets from the component directory.
+Build from the `my-configs/` trees, not from the submodules:
 
 ```sh
-# dwm
-make -C dwm-flexipatch clean
-make -C dwm-flexipatch
-sudo make -C dwm-flexipatch clean install
-
-# dmenu
-make -C dmenu-flexipatch clean
-make -C dmenu-flexipatch
-sudo make -C dmenu-flexipatch clean install
-
-# dwmblocks
-make -C dwmblocks-async clean
-make -C dwmblocks-async
-make -C dwmblocks-async DEBUG=1
-sudo make -C dwmblocks-async install
+make -C my-configs/dwm-flexipatch clean all
+make -C my-configs/dmenu-flexipatch clean all
+make -C my-configs/dwmblocks-async clean all          # DEBUG=1 adds -g, VERBOSE=1 shows commands
+sudo -A make -C my-configs/dwm-flexipatch install     # PREFIX=/usr/local
 ```
 
-The flexipatch Makefiles create `config.h` and `patches.h` from `config.def.h` and `patches.def.h` only when those generated files are absent. In-source `config.h` and `patches.h` are ignored by git. Preserve the existing personalized files under `my-configs/` and deliberately copy or merge changes into the corresponding submodule before rebuilding.
+- Build outputs (`dwm`, `*.o`, `dmenu`, `stest`, `dwmblocks-async/build/`) are git-ignored, so don't commit them.
+- The `config.h` file in each `my-configs` tree is tracked and edited directly. If `config.h` were missing, the Makefile would silently copy `config.def.h` over it.
+- Optional dwm libraries (Xrender, yajl for IPC/`dwm-msg`, xcb, Imlib2) are toggled by uncommenting lines in `my-configs/dwm-flexipatch/config.mk`. When you re-enable a patch that needs them, uncomment the matching lines.
+- Session entry points: `dwm.desktop` → `/usr/local/bin/dwm-session-launch` (logs to `$XDG_STATE_HOME/dwm/session.log`) → `dbus-run-session dwm-session` → `exec dwm`. `my-configs/dwm.sh` runs a nested test session on display `:2` via `xinit`.
+- dwm's autostart patch runs `~/.local/share/dwm/autostart.sh` (`my-configs/dotlocal/share/dwm/autostart.sh`). That script starts the services, tray apps, and monitors, and restarts `dwmblocks`.
 
-The first session/desktop entrypoint in this setup is `my-configs/dwm.sh`, which launches `dwm` on display `:2`. The dwm autostart script is `my-configs/dotlocal/share/dwm/autostart.sh`; it starts the desktop services, tray applications, hardware monitors, and `dwmblocks`.
-
-There is no automated test suite or test Make target in this repository. `dmenu-flexipatch/stest` is the dmenu filename matcher utility, not a unit-test runner. For focused smoke checking:
+There is no test suite or lint target. For smoke checks:
 
 ```sh
-make -C dwmblocks-async clean all
-./dwmblocks-async/build/dwmblocks -d
-./dmenu-flexipatch/stest -f dmenu-flexipatch/Makefile dmenu-flexipatch/dmenu.c
+./my-configs/dwmblocks-async/build/dwmblocks -d       # debug output; avoid while a real session's dwmblocks owns the root window
+BUTTON=1 sh my-configs/dotlocal/bin/statusbar/sb-cpu  # run one block/click handler directly
 ```
 
-Stop or avoid running the status bar from a shell while a real dwm session owns the X display unless intentional. `dwmblocks` supports `-d` for debug output and writes status to the X root window.
-
-There are no lint Make targets. `dwmblocks-async/.clang-format` and `.clang-tidy` provide repository formatting/lint settings; format touched C files with `clang-format -i` and run `clang-tidy` with the available compile database or explicit include flags.
+`dwmblocks-async/.clang-format` and `.clang-tidy` define the C formatting and lint settings. `my-configs/*/.clangd` provides clangd flags; for dwm it uses `-include dwm.c` so that the patch `.c`/`.h` files resolve.
 
 ## High-level architecture
 
-- `dwm.c` is the core event loop and X integration. Event handlers are selected through an array for O(1) dispatch, and key bindings and rules are supplied mainly by `config.h`.
-- Flexipatches are compile-time features: `dwm-flexipatch/patches.h` and `dmenu-flexipatch/patches.h` control `#define *_PATCH 1/0` flags, and patch implementation is selected through `#if` guards in shared `.c`/`.h` files.
-- `drw.c`/`drw.h` provide font and drawing support shared by dwm and dmenu.
-- `dwmblocks-async` has a separate C event pipeline:
-  - `src/main.c` constructs blocks from `BLOCKS(...)` in `config.h`.
-  - `src/block.c` forks and pipes each block command independently.
-  - `src/watcher.c`, `src/timer.c`, and `src/signal-handler.c` poll for block completion, intervals, and external signals.
-  - `src/status.c` and `src/x11.c` assemble and publish the final status.
-- Status blocks in `my-configs/dotlocal/bin/statusbar/` are executable shell commands. They are listed in `dwmblocks-async/config.h` by absolute path or command name.
-- dwm's `barrules` in `config.h` defines bar modules and alignment, while `BAR_STATUSCMD_PATCH` and `sigstatusbar` connect status-bar clicks to `dwmblocks` signals.
-- The flexipatch finalizer is irreversible: it rewrites/removes patch code. Read and use `flexipatch-finalizer/README.md`, keep a backup, and preview with `-e` before `-r`.
+- **dwm**: `dwm.c` includes `patch/include.h` before `config.h` and `patch/include.c` after it. Each enabled patch therefore lives in `patch/<name>.{c,h}`, and `config.h` can reference the functions those patches define (for example `alttabstart`, `sigstatusbar`, and `draw_status2d`). The bar is composed of `BarRule` entries in `config.h`, not hard-coded layout code.
+- **Status pipeline**: `dwmblocks-async` (`src/main.c` builds blocks from `BLOCKS(X)` in `config.h`; `block.c` forks and pipes each command; `watcher.c`/`timer.c`/`signal-handler.c` drive updates; `x11.c` sets the root window name). dwm renders that text with `status2d` and `dwmblocks` (the delimiter is `^s^`). A click on the status bar runs `sigstatusbar`, which signals `dwmblocks` (`STATUSBAR "dwmblocks"`). `dwmblocks` then re-runs the clicked block with `BUTTON` set.
+- **Patches**: to add or remove a dwm/dmenu patch, work from the submodule's `patches.def.h`/`patch/` sources as reference. The finalized `my-configs` tree has no toggles, so you have to port the code by hand (`dwm.c`, `patch/include.{c,h}`, `config.h`) and update `my-configs/patches.h` to match.
 
 ## Key conventions
 
-- Suckless components compile directly with C99 and X11 libraries; do not introduce a build framework or replace Makefiles without a specific need.
-- For flexipatch changes, toggle the named patch flag and keep incompatible patch combinations in mind; patch headers document dependencies and precedence.
-- For dwm configuration, put appearance, rules, layouts, commands, and key/button definitions in `config.h`, and keep the patch-selection flags in `patches.h`.
-- The personalized dwm setup uses the Super/`Mod4` modifier, nine tags, `TAGKEYS(...)` for tag operations, and `SHCMD(...)` for shell commands. XF86 media/brightness keys are handled through helper scripts in `my-configs/dotlocal/bin/`.
-- Window rules use the flexipatch `RULE(...)` macro and can assign tags or floating state. Bar modules are controlled by `BarRule` entries rather than ad-hoc layout code.
-- Status scripts are POSIX `/bin/sh` scripts. Read click number from `BUTTON` with `$BLOCK_BUTTON` as fallback, handle a manual toggle argument when the script provides one, and use `pkill -RTMIN+<signal> dwmblocks` after state changes.
-- Every dwmblocks block must have a unique positive update signal when clickable/signal-driven; the signal number in `BLOCKS(...)` must agree with the script and dwm status handling.
-- The dwmblocks block format is `BLOCKS(X)`: icon, command, interval in seconds, and update signal. An interval of `0` means no periodic update.
-- Use absolute personal paths only in tracked `my-configs/` or config files where this desktop environment depends on the user's home directory; do not add machine-specific state to shared C source.
-- Shell scripts should emit only the text intended for the status bar or notification UI, and should degrade safely when hardware or optional services are unavailable.
-- Updating submodules or upstream source changes requires separate submodule commits. Do not reset or overwrite submodule changes casually.
+- Personal dwm config: `Mod4` (Super) modifier, nine tags with `TAGKEYS(...)`, `SHCMD(...)` for shell commands, `RULE(...)` for window rules. Alt-Tab is a customized `patch/alttab.c` (`Mod1+Tab` with `{.i = +2}`, `Mod1+Shift+Tab` with `{.i = -1}` for direction). Media and brightness XF86 keys call the `notify-vol`/`notify-bright` helpers.
+- dwmblocks blocks use the form `X(icon, "/home/danial/.local/bin/statusbar/sb-*", interval, signal)`. Each block needs a unique signal, and an interval of `0` means it only updates on a signal. The script's `SIGNAL=` value must match its `BLOCKS` entry. Use `pkill -RTMIN+<signal> dwmblocks` after state changes, and do it from external helpers too (for example, `monitor-kbd-layout` → 9).
+- Status scripts are POSIX `/bin/sh`. Read the click from `CLICK_BUTTON="${BUTTON:-$BLOCK_BUTTON}"`: 1 = cycle a mode stored in `/tmp/dwmblocks_<name>_mode`, 2 = launch a monitor app via `setsid -f tilix -e ...`, 4/5 = scroll. Print only the bar text. Use Nerd Font icons, and check `command -v` before calling optional tools so the script degrades gracefully.
+- Absolute `/home/danial/...` paths are expected in `my-configs` configs and scripts, but don't use them in shared C logic.
+- Submodule updates need separate submodule commits. Never reset or overwrite submodule changes casually. The finalizer is destructive: back up first and preview with `-e` before using `-r`.
