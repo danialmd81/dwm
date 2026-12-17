@@ -207,14 +207,14 @@ static const Rule rules[] = {
 
   // // google-chrome
   // RULE(.class = "Google-chrome", .tags = 1 << 0)
-  // vscode
-  RULE(.class = "com.microsoft.vscode", .tags = 1 << 0)
+  // // vscode
+  // RULE(.class = "com.microsoft.vscode", .tags = 1 << 0)
 
-  // Nautilus
-  RULE(.class = "org.gnome.Nautilus", .tags = 1 << 1)
+  // // Nautilus
+  // RULE(.class = "org.gnome.Nautilus", .tags = 1 << 1)
 
-  // Remmina
-  RULE(.class = "org.remmina.Remmina", .tags = 1 << 2)
+  // // Remmina
+  // RULE(.class = "org.remmina.Remmina", .tags = 1 << 2)
 
   /* Floating Utilities */
   RULE(.class = "copyq", .isfloating = 1, .floatpos = "1400X 0X 520W 500H")

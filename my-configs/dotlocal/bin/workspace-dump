@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # =============================================================================
-# workspace-dump - write the current project (run from its root) into ONE text
-# file you can attach to an AI chat.
+# workspace-dump - write the current project (run from its root) into ONE or
+# more chunked text files you can attach to an AI chat.
 #
-# Usage: workspace-dump [-o FILE] [-m BYTES] [--redact] [-h]
+# Usage: workspace-dump [-o FILE] [-m SIZE] [-c SIZE] [--redact] [-h]
 #
 #   -o, --output FILE     output path                (default: ./workspace-dump.txt)
-#   -m, --max-bytes N     cap bytes shown per file   (default: unlimited;
-#                         0 or omitted means full file)
+#   -m, --max-bytes SIZE  cap bytes shown per file   (default: unlimited;
+#                         0 or omitted means full file; supports K, KB, M, MB)
+#   -c, --chunk-bytes SIZE
+#                         split output into numbered chunks of SIZE bytes
+#                         (default: single file; 0 means unsplit; supports K, KB, M, MB)
 #       --redact          mask values of secret-looking assignments
 #                         (KEY=..., password: ...) - aggressive, may over-mask
 #   -h, --help            show this help
@@ -18,13 +21,17 @@
 # files (.env, *.pem, *.key, ...), lockfiles, symlinks and binary files, and
 # lists everything it skipped with the reason.
 #
-# By default every text file is dumped in full. Use -m N to cap files at N
-# bytes; the truncated ones get a "[... truncated ...]" footer.
+# By default every text file is dumped in full. Use -m SIZE to cap individual
+# files, and -c SIZE (e.g. -c 200KB or -c 1M) to write numbered chunk files
+# such as workspace-dump-01.txt, workspace-dump-02.txt, etc.
 # =============================================================================
 set -Eeuo pipefail
 
 OUT=""
-MAX_BYTES="" # empty = unlimited (no per-file cap)
+MAX_BYTES_RAW=""
+CHUNK_BYTES_RAW=""
+MAX_BYTES=""   # empty = unlimited
+CHUNK_BYTES="" # empty = single file
 REDACT=0
 
 die() {
@@ -32,8 +39,32 @@ die() {
 	exit 1
 }
 usage() {
-	sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 	exit 0
+}
+
+# Parses an integer byte count or a size with K, KB, M, or MB (case-insensitive).
+# Prints the resolved byte count on stdout, or returns 1 if invalid.
+parse_size() {
+	local raw="$1"
+	local num unit mult
+
+	[[ -n "$raw" ]] || return 1
+	if [[ "$raw" =~ ^([0-9]+)([KkMm][Bb]?)?$ ]]; then
+		num="${BASH_REMATCH[1]}"
+		unit="${BASH_REMATCH[2]^^}"
+	else
+		return 1
+	fi
+
+	case "$unit" in
+	"" | "B") mult=1 ;;
+	"K" | "KB") mult=1024 ;;
+	"M" | "MB") mult=$((1024 * 1024)) ;;
+	*) return 1 ;;
+	esac
+
+	printf '%s\n' "$((num * mult))"
 }
 
 while [[ $# -gt 0 ]]; do
@@ -45,7 +76,12 @@ while [[ $# -gt 0 ]]; do
 		;;
 	-m | --max-bytes)
 		[[ $# -ge 2 ]] || die "$1 needs a value"
-		MAX_BYTES="$2"
+		MAX_BYTES_RAW="$2"
+		shift
+		;;
+	-c | --chunk-bytes)
+		[[ $# -ge 2 ]] || die "$1 needs a value"
+		CHUNK_BYTES_RAW="$2"
 		shift
 		;;
 	--redact) REDACT=1 ;;
@@ -55,11 +91,21 @@ while [[ $# -gt 0 ]]; do
 	shift
 done
 
-if [[ -n "$MAX_BYTES" ]]; then
-	[[ "$MAX_BYTES" =~ ^[0-9]+$ ]] || die "--max-bytes must be a whole number"
-	# 0 means unlimited, same as omitting the flag.
-	if [[ "$MAX_BYTES" == "0" ]]; then
+if [[ -n "$MAX_BYTES_RAW" ]]; then
+	parsed="$(parse_size "$MAX_BYTES_RAW")" || die "--max-bytes must be a number or size with K/KB/M/MB (got '$MAX_BYTES_RAW')"
+	if [[ "$parsed" == "0" ]]; then
 		MAX_BYTES=""
+	else
+		MAX_BYTES="$parsed"
+	fi
+fi
+
+if [[ -n "$CHUNK_BYTES_RAW" ]]; then
+	parsed="$(parse_size "$CHUNK_BYTES_RAW")" || die "--chunk-bytes must be a number or size with K/KB/M/MB (got '$CHUNK_BYTES_RAW')"
+	if [[ "$parsed" == "0" ]]; then
+		CHUNK_BYTES=""
+	else
+		CHUNK_BYTES="$parsed"
 	fi
 fi
 
@@ -130,17 +176,22 @@ done
 
 # ---- write the dump ---------------------------------------------------------
 generate() {
-	local cap_display
+	local cap_display chunk_display
 	if [[ -n "$MAX_BYTES" ]]; then
 		cap_display="$MAX_BYTES bytes"
 	else
 		cap_display="unlimited"
 	fi
+	if [[ -n "$CHUNK_BYTES" ]]; then
+		chunk_display="$CHUNK_BYTES bytes"
+	else
+		chunk_display="single file"
+	fi
 
 	echo "# Workspace dump"
 	echo "generated : $(date -u +%FT%TZ)"
 	echo "root      : $PWD"
-	echo "per-file cap: $cap_display   redact: $([[ $REDACT -eq 1 ]] && echo on || echo off)"
+	echo "per-file cap: $cap_display   chunk size: $chunk_display   redact: $([[ $REDACT -eq 1 ]] && echo on || echo off)"
 
 	if [[ "$IN_GIT" -eq 1 ]]; then
 		echo
@@ -219,17 +270,67 @@ generate() {
 	done
 }
 
+split_output() {
+	local out_abs="$1"
+	local tmp_abs="$2"
+	local chunk_bytes="$3"
+
+	if [[ -z "$chunk_bytes" ]]; then
+		mv -f -- "$tmp_abs" "$out_abs"
+		printf '%s\n' "$out_abs"
+		return 0
+	fi
+
+	local dir base ext prefix
+	dir="$(dirname -- "$out_abs")"
+	base="$(basename -- "$out_abs")"
+	if [[ "$base" == *.* && "$base" != .* ]]; then
+		ext=".${base##*.}"
+		prefix="${base%.*}"
+	else
+		ext=""
+		prefix="$base"
+	fi
+
+	# Remove stale numbered chunk files matching <prefix>-<digits><ext> before writing new ones.
+	shopt -s nullglob
+	local stale
+	for stale in "$dir/$prefix"-*[0-9]"$ext"; do
+		[[ "$stale" =~ ^"$dir/$prefix"-[0-9]+"$ext"$ ]] && rm -f -- "$stale"
+	done
+	shopt -u nullglob
+
+	local part_prefix="$tmp_abs.part."
+	split -b "$chunk_bytes" -d -a 2 -- "$tmp_abs" "$part_prefix"
+	rm -f -- "$tmp_abs"
+
+	local written=()
+	local part idx out_part
+	idx=1
+	for part in "${part_prefix}"*; do
+		[[ -e "$part" ]] || continue
+		out_part="$(printf '%s/%s-%02d%s' "$dir" "$prefix" "$idx" "$ext")"
+		mv -f -- "$part" "$out_part"
+		written+=("$out_part")
+		((idx++))
+	done
+
+	printf '%s\n' "${written[@]}"
+}
+
 generate >"$TMP_ABS"
-mv -f -- "$TMP_ABS" "$OUT_ABS"
+mapfile -t OUTPUT_FILES < <(split_output "$OUT_ABS" "$TMP_ABS" "$CHUNK_BYTES")
 trap - EXIT
 
 # ---- summary + secret heuristic (stderr, not written into the dump) ---------
-printf 'wrote %s  (%s lines, %s bytes; %d files included, %d skipped)\n' \
-	"$OUT_ABS" "$(wc -l <"$OUT_ABS")" "$(wc -c <"$OUT_ABS")" "${#INCLUDED[@]}" "${#SKIPPED[@]}" >&2
+for out_file in "${OUTPUT_FILES[@]}"; do
+	printf 'wrote %s  (%s lines, %s bytes; %d files included, %d skipped)\n' \
+		"$out_file" "$(wc -l <"$out_file")" "$(wc -c <"$out_file")" "${#INCLUDED[@]}" "${#SKIPPED[@]}" >&2
+done
 
 SECRET_RE='(secret|password|passwd|token|api_?key|private_?key)[A-Za-z0-9_]*[[:space:]]*[:=][[:space:]]*["'"'"']?[A-Za-z0-9/+_.-]{12,}'
-if hits="$(grep -nEi -- "$SECRET_RE" "$OUT_ABS" | cut -c1-110 | head -n 10)" && [[ -n "$hits" ]]; then
-	printf '\nREVIEW BEFORE SHARING - lines that look like secrets (line: text):\n%s\n' "$hits" >&2
+if hits="$(grep -nEiH -- "$SECRET_RE" "${OUTPUT_FILES[@]}" | cut -c1-130 | head -n 10)" && [[ -n "$hits" ]]; then
+	printf '\nREVIEW BEFORE SHARING - lines that look like secrets (file:line: text):\n%s\n' "$hits" >&2
 	[[ "$REDACT" -eq 1 ]] || printf '(re-run with --redact to mask them)\n' >&2
 else
 	printf 'no obvious secrets found (heuristic - still skim the file before sharing)\n' >&2
