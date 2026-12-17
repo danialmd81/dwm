@@ -131,10 +131,7 @@ run blueman-applet
 run copyq
 run flameshot
 
-run "$HOME/.local/bin/monitor-caps-num-lock"
-
-run_script "$HOME/.local/bin/monitor-fan"
-run_script "$HOME/.local/bin/monitor-kbd-layout"
+run "$HOME/.local/bin/dwm-monitor"
 
 # ------------------------------------------------------------------------------
 # Applications
