@@ -165,51 +165,19 @@ npx() {
 	npx "$@"
 }
 
+#
+command -v direnv >/dev/null && eval "$(direnv hook zsh)"
+
 ###############################################
 # Aliases
 ###############################################
 alias sudo='doas'
-# alias _='doas '
 alias l='ls -lah'
 alias ls='ls --color=tty'
 alias la='ls -lAh'
 alias ll='ls -lh'
-alias md='mkdir -p'
-alias rd='rmdir'
 alias which-command='whence'
 alias cls="clear"
-
-alias zshconfig="code ~/.zshrc"
-
-# R
-alias r="radian"
-
-# Qt Ecosystem
-if [[ -d "$HOME/Qt" ]]; then
-	Qt6="$HOME/Qt/6.10.2/gcc_64"
-	Qt5="$HOME/Qt/5.15.2/gcc_64"
-
-	if [[ -d "$HOME/Qt/Tools/CMake" ]]; then
-		alias qt-cmake="$HOME/Qt/Tools/CMake/bin/cmake"
-		alias qt-cmake-gui="nohup $HOME/Qt/Tools/CMake/bin/cmake-gui &"
-	fi
-
-	alias qml6="$Qt6/bin/qml"
-	alias assistant6="nohup $Qt6/bin/assistant > /dev/null 2>&1 &"
-	alias designer6="nohup $Qt6/bin/designer > /dev/null 2>&1 &"
-	alias linguist6="nohup $Qt6/bin/linguist > /dev/null 2>&1 &"
-
-	alias qml5="$Qt5/bin/qml"
-	alias qmlscene5="$Qt5/bin/qmlscene"
-	alias assistant5="nohup $Qt5/bin/assistant > /dev/null 2>&1 &"
-	alias designer5="nohup $Qt5/bin/designer > /dev/null 2>&1 &"
-	alias linguist5="nohup $Qt5/bin/linguist > /dev/null 2>&1 &"
-
-	alias setqt5='export CMAKE_PREFIX_PATH="/home/danial/Qt/5.15.2/gcc_64/lib/cmake/Qt5"'
-	alias setqt6='export CMAKE_PREFIX_PATH="/home/danial/Qt/6.10.2/gcc_64/lib/cmake/Qt6"'
-fi
-
-alias find-cmake="find . -name 'CMakeLists.txt' -exec dirname {} \; | xargs -I{} readlink -f {} | jq -R . | jq -s '{ \"cmake.sourceDirectory\": . }'"
 
 # Network & Proxy
 alias setproxy='export http_proxy="http://127.0.0.1:2080" https_proxy="http://127.0.0.1:2080" HTTP_PROXY="http://127.0.0.1:2080" HTTPS_PROXY="http://127.0.0.1:2080"'
@@ -218,4 +186,3 @@ alias unsetproxy='unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY SOCKS_PROX
 # System Utilities
 alias installfont='sudo cp *.ttf /usr/share/fonts/truetype/ && sudo fc-cache -fv'
 alias docker='podman'
-alias cn="$HOME/.npm-global/bin/cn"

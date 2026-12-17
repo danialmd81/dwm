@@ -16,12 +16,15 @@ fi
 export JAVA_HOME="/usr/lib/jvm/openjdk17"
 export ANDROID_HOME="$HOME/Android/Sdk"
 export ANDROID_SDK_ROOT="$HOME/Android/Sdk"
+export ANDROID_NDK_HOME="$HOME/Android/Sdk/ndk/26.1.10909125"
 
 # Single Source of Truth for Global $PATH
 export PATH="$HOME/.local/bin:$HOME/bin:/usr/local/cuda/bin:$HOME/.cargo/bin:$HOME/go/bin:$HOME/.rbenv/bin:$HOME/zig-x86_64-linux-0.14.1:$HOME/.npm-global/bin:$HOME/.fzf/bin:$HOME/.app/nekoray:$HOME/.opencode/bin:$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
 
 # CUDA Libraries
-if [ -d "/usr/local/cuda/lib64" ]; then
+if [ -d "/usr/local/cuda/targets/x86_64-linux/lib" ]; then
+	export LD_LIBRARY_PATH="/usr/local/cuda/targets/x86_64-linux/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+elif [ -d "/usr/local/cuda/lib64" ]; then
 	export LD_LIBRARY_PATH="/usr/local/cuda/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 fi
 
@@ -55,10 +58,9 @@ export QSG_RENDER_LOOP="basic"
 # GTK / Qt Theme Integration
 export QT_QPA_PLATFORMTHEME="qt5ct"
 
-# Cursor Theme Consistency
-export XCURSOR_THEME="Adwaita"
-export XCURSOR_SIZE="24"
-
 # Application Specific Configurations
 export PODMAN_COMPOSE_WARNING_LOGS="false"
 export XDEB_PKGROOT="${HOME}/.config/xde"
+
+# R language
+export R_LIBS_USER="$HOME/R/library"
