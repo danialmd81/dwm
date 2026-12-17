@@ -13,6 +13,7 @@ static struct
   int rows; /* number of rows that fit in the popup */
   int w, h; /* popup size */
   int active;
+  Client* prev; /* client focused when the switcher opened */
 } at;
 
 static int alttabmonisvalid(void)
@@ -73,7 +74,11 @@ static void alttabdrawrow(int i)
 {
   int y = (i - at.top) * (int)htabitem;
 
-  drw_setscheme(drw, scheme[i == at.sel ? SchemeSel : SchemeNorm]);
+  /* The highlighted row always uses SchemeSel so it stays readable; unselected hidden rows are dimmed. */
+  if (i == at.sel)
+    drw_setscheme(drw, scheme[SchemeSel]);
+  else
+    drw_setscheme(drw, scheme[HIDDEN(at.clients[i]) ? SchemeHidNorm : SchemeNorm]);
   drw_text(drw, 0, y, at.w, htabitem, lrpad / 2, at.clients[i]->name, 0, 0);
   XCopyArea(dpy, drw->drawable, at.win, drw->gc, 0, y, at.w, htabitem, 0, y);
 }
@@ -267,7 +272,7 @@ static void alttabloop(void)
 void alttabend(void)
 {
   Monitor* m = at.mon;
-  Client* c = NULL;
+  Client *c = NULL, *prev = NULL;
 
   if (!at.active)
     return;
@@ -277,6 +282,7 @@ void alttabend(void)
     alttabprune();
     if (at.n)
       c = at.clients[at.sel];
+    prev = at.prev;
   }
   else
     m = selmon;
@@ -290,7 +296,22 @@ void alttabend(void)
   memset(&at, 0, sizeof(at));
 
   if (c && HIDDEN(c))
+  {
+    /* Select it without mapping it; Super+h (showhideclient) restores it. */
+    for (Client* t = m->clients; prev && t; t = t->next)
+      if (t == prev)
+      {
+        if (prev != c)
+          unfocus(prev, 0, NULL);
+        break;
+      }
+    detachstack(c);
+    attachstack(c);
+    XSetInputFocus(dpy, root, RevertToPointerRoot, CurrentTime);
+    XDeleteProperty(dpy, root, netatom[NetActiveWindow]);
     m->sel = c;
+    drawbars();
+  }
   else
     focus(c);
   restack(m);
@@ -306,6 +327,7 @@ void alttabstart(const Arg* arg)
   if (!alttabsnapshot(at.mon))
     return;
   at.active = 1;
+  at.prev = selmon->sel;
 
   /* Forward starts at the previous MRU window, backward at the oldest one. */
   at.sel = dir > 0 ? (at.n > 1) : at.n - 1;
