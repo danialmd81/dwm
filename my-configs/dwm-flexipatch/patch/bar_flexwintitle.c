@@ -50,7 +50,7 @@ int click_flexwintitle(Bar* bar, Arg* arg, BarArg* a)
 Client* flextitledrawarea(Monitor* m, Client* c, int x, int r, int w, int max_clients, int scheme, int draw_tiled, int draw_hidden, int draw_floating, int passx, void (*tabfn)(Monitor*, Client*, int, int, int, int, Arg* arg, BarArg* barg), Arg* arg, BarArg* barg)
 {
   int i;
-  for (i = 0; c && i < max_clients; c = c->next)
+  for (i = 0; c && i < max_clients; c = c->snext)
   {
     if (ISVISIBLE(c) && ((draw_tiled && !c->isfloating && !HIDDEN(c)) || (draw_floating && c->isfloating && !HIDDEN(c)) || (draw_hidden && HIDDEN(c))))
     {
@@ -150,65 +150,58 @@ void flextitleclick(Monitor* m, Client* c, int passx, int x, int w, int unused, 
     arg->v = c;
 }
 
+/* Tiling role of a visible client, independent of the order the title boxes are drawn in. */
+static int flextitlegroup(Monitor* m, Client* c)
+{
+  Client* t;
+  int i = 0;
+
+  if (HIDDEN(c))
+    return GRP_HIDDEN;
+  if (c->isfloating)
+    return GRP_FLOAT;
+  for (t = m->clients; t && t != c; t = t->next)
+    if (ISVISIBLE(t) && !HIDDEN(t) && !t->isfloating)
+      i++;
+  return i < m->nmaster ? GRP_MASTER : GRP_STACK1;
+}
+
 int flextitlecalculate(Monitor* m, int offx, int tabw, int passx, void (*tabfn)(Monitor*, Client*, int, int, int, int, Arg* arg, BarArg* barg), Arg* arg, BarArg* barg)
 {
   Client* c;
-  int n, center = 0, mirror = 0, fixed = 0; // layout configuration
+  int n, fixed = 0; // layout configuration
   int clientsnmaster = 0, clientsnstack = 0, clientsnfloating = 0, clientsnhidden = 0;
   int i, w, r, num = 0, den, fulllayout = 0;
-  int clientsnstack2 = 0;
   int groupactive = 0;
-  int selidx = 0;
-  int dualstack = 0;
+  int group, weight, x, cw;
   int rw, rr;
 
-  int mas_x = offx, st1_x = offx, st2_x = offx, hid_x = offx, flt_x = offx;
-  int mas_w, st1_w, st2_w, hid_w;
-
-  for (i = 0, c = m->clients; c; c = c->next)
+  for (c = m->clients; c; c = c->next)
   {
     if (!ISVISIBLE(c))
       continue;
-    if (HIDDEN(c))
+    switch (flextitlegroup(m, c))
     {
+    case GRP_HIDDEN:
       if (FLEXWINTITLE_HIDDENWEIGHT)
         clientsnhidden++;
-      continue;
-    }
-
-    if (c->isfloating)
-    {
+      break;
+    case GRP_FLOAT:
       if (FLEXWINTITLE_FLOATWEIGHT)
         clientsnfloating++;
-      continue;
-    }
-
-    if (m->sel == c)
-      selidx = i;
-
-    if (i < m->nmaster)
+      break;
+    case GRP_MASTER:
       clientsnmaster++;
-    else if ((i - m->nmaster) % 2)
-      clientsnstack2++;
-    else
+      break;
+    default:
       clientsnstack++;
-    i++;
+      break;
+    }
   }
 
-  if (!m->sel)
-    groupactive = GRP_NOSELECTION;
-  else if (HIDDEN(m->sel))
-    groupactive = GRP_HIDDEN;
-  else if (m->sel->isfloating)
-    groupactive = GRP_FLOAT;
-  else if (selidx < clientsnmaster)
-    groupactive = GRP_MASTER;
-  else if (selidx < clientsnmaster + clientsnstack)
-    groupactive = GRP_STACK1;
-  else if (selidx < clientsnmaster + clientsnstack + clientsnstack2)
-    groupactive = GRP_STACK2;
+  groupactive = m->sel ? flextitlegroup(m, m->sel) : GRP_NOSELECTION;
 
-  n = clientsnmaster + clientsnstack + clientsnstack2 + clientsnfloating + clientsnhidden;
+  n = clientsnmaster + clientsnstack + clientsnfloating + clientsnhidden;
   if (n == 0)
     return 0;
 
@@ -219,104 +212,62 @@ int flextitlecalculate(Monitor* m, int offx, int tabw, int passx, void (*tabfn)(
     fulllayout = 1;
 
   num = tabw;
-  c = m->clients;
+
+  /* Title boxes follow the focus stack (m->stack), i.e. the same MRU order as the alt-tab switcher. */
 
   /* floating mode */
   if ((fulllayout && FLEXWINTITLE_FLOATWEIGHT > 0) || clientsnmaster + clientsnstack == 0 || !m->lt[m->sellt]->arrange)
   {
-    den = clientsnmaster + clientsnstack + clientsnstack2 + clientsnfloating + clientsnhidden;
+    den = n;
     w = num / den;
-    r = num % den;                                                                                                                                                                                          // rest
-    c = flextitledrawarea(m, c, mas_x, r, w, den, !m->lt[m->sellt]->arrange ? SchemeFlexActFloat : SCHEMEFOR(GRP_MASTER), 1, FLEXWINTITLE_HIDDENWEIGHT, FLEXWINTITLE_FLOATWEIGHT, passx, tabfn, arg, barg); // floating
+    r = num % den;                                                                                                                                                                                            // rest
+    flextitledrawarea(m, m->stack, offx, r, w, den, !m->lt[m->sellt]->arrange ? SchemeFlexActFloat : SCHEMEFOR(GRP_MASTER), 1, FLEXWINTITLE_HIDDENWEIGHT, FLEXWINTITLE_FLOATWEIGHT, passx, tabfn, arg, barg); // floating
     /* no master and stack mode, e.g. monocole, grid layouts, fibonacci */
   }
   else if (fulllayout)
   {
-    den = clientsnmaster + clientsnstack + clientsnstack2 + clientsnhidden;
+    den = clientsnmaster + clientsnstack + clientsnhidden;
     w = num / den;
-    r = num % den;                                                                                                                  // rest
-    c = flextitledrawarea(m, c, mas_x, r, w, den, SCHEMEFOR(GRP_MASTER), 1, FLEXWINTITLE_HIDDENWEIGHT, 0, passx, tabfn, arg, barg); // full
+    r = num % den;                                                                                                                    // rest
+    flextitledrawarea(m, m->stack, offx, r, w, den, SCHEMEFOR(GRP_MASTER), 1, FLEXWINTITLE_HIDDENWEIGHT, 0, passx, tabfn, arg, barg); // full
     /* tiled mode */
   }
   else
   {
-    den = clientsnmaster * FLEXWINTITLE_MASTERWEIGHT + (clientsnstack + clientsnstack2) * FLEXWINTITLE_STACKWEIGHT + clientsnfloating * FLEXWINTITLE_FLOATWEIGHT + clientsnhidden * FLEXWINTITLE_HIDDENWEIGHT;
+    den = clientsnmaster * FLEXWINTITLE_MASTERWEIGHT + clientsnstack * FLEXWINTITLE_STACKWEIGHT + clientsnfloating * FLEXWINTITLE_FLOATWEIGHT + clientsnhidden * FLEXWINTITLE_HIDDENWEIGHT;
     w = num / den; // weight width per client
     r = num % den; // weight rest width
     rw = r / n;    // rest incr per client
     rr = r % n;    // rest rest
-    if ((!center && !dualstack) || (center && n <= m->nmaster + 1))
-    {
-      clientsnstack += clientsnstack2;
-      clientsnstack2 = 0;
-      if (groupactive == GRP_STACK2)
-        groupactive = GRP_STACK1;
-    }
 
-    mas_w = clientsnmaster * rw + w * clientsnmaster * FLEXWINTITLE_MASTERWEIGHT + (rr > 0 ? MIN(rr, clientsnmaster) : 0);
-    rr -= clientsnmaster;
-    st1_w = clientsnstack * (rw + w * FLEXWINTITLE_STACKWEIGHT) + (rr > 0 ? MIN(rr, clientsnstack) : 0);
-    rr -= clientsnstack;
-    st2_w = clientsnstack2 * (rw + w * FLEXWINTITLE_STACKWEIGHT) + (rr > 0 ? MIN(rr, clientsnstack2) : 0);
-    rr -= clientsnstack2;
-    hid_w = clientsnhidden * (rw + w * FLEXWINTITLE_HIDDENWEIGHT) + (rr > 0 ? MIN(rr, clientsnhidden) : 0);
-    rr -= clientsnhidden;
-    rr = r % n;
-
-    if (mirror)
+    /* Each box keeps the width and scheme of its tiling role, but boxes are placed in MRU order. */
+    for (i = 0, x = offx, c = m->stack; c; c = c->snext)
     {
-      if (center && clientsnstack2)
+      if (!ISVISIBLE(c))
+        continue;
+      group = flextitlegroup(m, c);
+      switch (group)
       {
-        mas_x = st1_x + st1_w;
-        st2_x = mas_x + mas_w;
-        hid_x = st2_x + st2_w;
+      case GRP_HIDDEN:
+        weight = FLEXWINTITLE_HIDDENWEIGHT;
+        break;
+      case GRP_FLOAT:
+        weight = FLEXWINTITLE_FLOATWEIGHT;
+        break;
+      case GRP_MASTER:
+        weight = FLEXWINTITLE_MASTERWEIGHT;
+        break;
+      default:
+        weight = FLEXWINTITLE_STACKWEIGHT;
+        break;
       }
-      else
-      {
-        if (clientsnstack2)
-        {
-          st2_x = st1_x + st1_w;
-          mas_x = st2_x + st2_w;
-        }
-        else
-          mas_x = st1_x + st1_w;
-        hid_x = mas_x + mas_w;
-      }
+      if (!weight)
+        continue;
+      cw = w * weight + rw + (i < rr ? 1 : 0);
+      tabfn(m, c, passx, x, cw, SCHEMEFOR(group), arg, barg);
+      x += cw;
+      i++;
     }
-    else
-    {
-      if (center && clientsnstack2)
-      {
-        mas_x = st2_x + st2_w;
-        st1_x = mas_x + mas_w;
-        hid_x = st1_x + st1_w;
-      }
-      else
-      {
-        st1_x = mas_x + mas_w;
-        if (clientsnstack2)
-        {
-          st2_x = st1_x + st1_w;
-          hid_x = st2_x + st2_w;
-        }
-        else
-          hid_x = st1_x + st1_w;
-      }
-    }
-
-    flt_x = hid_x + hid_w;
-    c = flextitledrawarea(m, c, mas_x, rr, w * FLEXWINTITLE_MASTERWEIGHT + rw, clientsnmaster, SCHEMEFOR(GRP_MASTER), 1, 0, 0, passx, tabfn, arg, barg); // master
-    rr -= clientsnmaster;
-    c = flextitledrawarea(m, c, st1_x, rr, w * FLEXWINTITLE_STACKWEIGHT + rw, clientsnstack, SCHEMEFOR(GRP_STACK1), 1, 0, 0, passx, tabfn, arg, barg); // stack1
-    rr -= clientsnstack;
-    if (clientsnstack2)
-    {
-      c = flextitledrawarea(m, c, st2_x, rr, w * FLEXWINTITLE_STACKWEIGHT + rw, clientsnstack2, SCHEMEFOR(GRP_STACK2), 1, 0, 0, passx, tabfn, arg, barg); // stack2
-      rr -= clientsnstack2;
-    }
-    c = flextitledrawarea(m, m->clients, hid_x, rr, w * FLEXWINTITLE_HIDDENWEIGHT + rw, clientsnhidden, SCHEMEFOR(GRP_HIDDEN), 0, 1, 0, passx, tabfn, arg, barg); // hidden
-    rr -= clientsnhidden;
-    c = flextitledrawarea(m, m->clients, flt_x, rr, w * FLEXWINTITLE_FLOATWEIGHT + rw, clientsnfloating, SCHEMEFOR(GRP_FLOAT), 0, 0, 1, passx, tabfn, arg, barg); // floating
   }
   return 1;
 }
