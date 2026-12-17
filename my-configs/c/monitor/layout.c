@@ -9,16 +9,15 @@
 #include "monitor.h"
 
 #define KEYBOARD_SIGNAL 9
-#define NOTIFY_ID       "9991"
-#define NOTIFY_TIMEOUT  "1200"
+#define NOTIFY_ID "9991"
+#define NOTIFY_TIMEOUT "1200"
 
 static char layouts[XkbNumKbdGroups][64];
 static int current_group;
 
 /* Symbol files in the XKB symbols name that are options, not layouts. */
 static const char* const non_layouts[] = {
-    "pc", "inet", "group", "compose", "level3", "level5", "ctrl", "altwin", "capslock", "terminate",
-    "keypad", "srvr_ctrl", "eurosign", "lv3", "nbsp", "japan", "shift", "rupeesign", NULL,
+  "pc", "inet", "group", "compose", "level3", "level5", "ctrl", "altwin", "capslock", "terminate", "keypad", "srvr_ctrl", "eurosign", "lv3", "nbsp", "japan", "shift", "rupeesign", NULL,
 };
 
 static int is_layout(const char* token)

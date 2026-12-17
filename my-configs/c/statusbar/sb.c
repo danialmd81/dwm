@@ -17,9 +17,9 @@ static const struct
   const char* name;
   int (*run)(const BlockArgs*);
 } blocks[] = {
-    {"cpu", block_cpu},
-    {"memory", block_memory},
-    {"netspeed", block_netspeed},
+  {"cpu", block_cpu},
+  {"memory", block_memory},
+  {"netspeed", block_netspeed},
 };
 
 int main(int argc, char* argv[])
@@ -39,8 +39,8 @@ int main(int argc, char* argv[])
   }
 
   BlockArgs args = {
-      .toggle = argc > next && strcmp(argv[next], "toggle") == 0,
-      .button = click_button(),
+    .toggle = argc > next && strcmp(argv[next], "toggle") == 0,
+    .button = click_button(),
   };
 
   for (size_t i = 0; i < sizeof(blocks) / sizeof(blocks[0]); i++)
@@ -105,10 +105,15 @@ void notify_top_processes(const char* column, const char* title)
 {
   char script[512];
 
-  snprintf(script, sizeof(script),
-           "hogs=$(ps -eo comm,%s --sort=-%s | sed -n '2,6p' | awk '{printf \"%%-15s %%s%%%%\\n\", $1, $2}');"
-           "notify-send '%s' \"<font family='monospace'>$hogs</font>\"",
-           column, column, title);
+  snprintf(
+      script,
+      sizeof(script),
+      "hogs=$(ps -eo comm,%s --sort=-%s | sed -n '2,6p' | awk '{printf \"%%-15s %%s%%%%\\n\", $1, $2}');"
+      "notify-send '%s' \"<font family='monospace'>$hogs</font>\"",
+      column,
+      column,
+      title
+  );
 
   char* argv[] = {"sh", "-c", script, NULL};
   spawn_detached(argv);

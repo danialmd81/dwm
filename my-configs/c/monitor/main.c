@@ -39,8 +39,8 @@ int main(void)
   XFlush(display);
 
   struct pollfd fds[2] = {
-      {.fd = ConnectionNumber(display), .events = POLLIN},
-      {.fd = fan_init(), .events = POLLPRI},
+    {.fd = ConnectionNumber(display), .events = POLLIN},
+    {.fd = fan_init(), .events = POLLPRI},
   };
   nfds_t count = fds[1].fd >= 0 ? 2 : 1;
 

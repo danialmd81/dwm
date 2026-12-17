@@ -11,11 +11,11 @@
 #include "blocks.h"
 
 #define SAMPLE_FILE "/tmp/dwmblocks_cpu_stat"
-#define ICON        ""
+#define ICON ""
 
 /* Shorter gaps than this (e.g. a click right after an update) are resampled. */
 #define MIN_SAMPLE_NS 250000000ull
-#define RESAMPLE_NS   200000000L
+#define RESAMPLE_NS 200000000L
 
 typedef struct
 {

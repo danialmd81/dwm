@@ -9,8 +9,8 @@
 #include "../common/common.h"
 #include "monitor.h"
 
-#define PROFILE_FILE   "/sys/firmware/acpi/platform_profile"
-#define NOTIFY_ID      "9992"
+#define PROFILE_FILE "/sys/firmware/acpi/platform_profile"
+#define NOTIFY_ID "9992"
 #define NOTIFY_TIMEOUT "1500"
 
 static int fd = -1;
