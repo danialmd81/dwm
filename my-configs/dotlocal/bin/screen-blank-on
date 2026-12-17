@@ -1,5 +1,9 @@
 #!/usr/bin/env sh
 
+# Persist chosen mode so autostart can restore it after reboot / Xorg restart
+mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}"
+printf '%s\n' "on" > "${XDG_STATE_HOME:-$HOME/.local/state}/screen-blank"
+
 # Re-enable DPMS and set timeouts: Standby, Suspend, Off after 600s (10 min)
 xset +dpms
 xset dpms 600 600 600

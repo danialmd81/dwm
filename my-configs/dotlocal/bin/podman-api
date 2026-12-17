@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+: "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}"
+
+SOCKET="$XDG_RUNTIME_DIR/podman/podman.sock"
+
+mkdir -p "$(dirname "$SOCKET")"
+
+if [ -S "$SOCKET" ]; then
+	if curl --silent --fail \
+		--unix-socket "$SOCKET" \
+		http://localhost/_ping >/dev/null; then
+		echo "Rootless Podman API is already running."
+		exit 0
+	fi
+fi
+
+exec podman system service --time=0 "unix://$SOCKET"

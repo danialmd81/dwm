@@ -1,5 +1,9 @@
 #!/usr/bin/env sh
 
+# Persist chosen mode so autostart can restore it after reboot / Xorg restart
+mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}"
+printf '%s\n' "off" > "${XDG_STATE_HOME:-$HOME/.local/state}/screen-blank"
+
 # Disable Xorg screen saver blanking timer and DPMS power-saving
 xset s off
 xset -dpms

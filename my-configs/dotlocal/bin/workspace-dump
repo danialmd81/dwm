@@ -1,0 +1,236 @@
+#!/usr/bin/env bash
+# =============================================================================
+# workspace-dump - write the current project (run from its root) into ONE text
+# file you can attach to an AI chat.
+#
+# Usage: workspace-dump [-o FILE] [-m BYTES] [--redact] [-h]
+#
+#   -o, --output FILE     output path                (default: ./workspace-dump.txt)
+#   -m, --max-bytes N     cap bytes shown per file   (default: unlimited;
+#                         0 or omitted means full file)
+#       --redact          mask values of secret-looking assignments
+#                         (KEY=..., password: ...) - aggressive, may over-mask
+#   -h, --help            show this help
+#
+# What it lists: tracked files plus new untracked ones, honouring .gitignore
+# (so .env, build/, dist/, data/, .cache/ are left out). Outside a git repo it
+# walks the directory and skips common build folders. It always skips secret
+# files (.env, *.pem, *.key, ...), lockfiles, symlinks and binary files, and
+# lists everything it skipped with the reason.
+#
+# By default every text file is dumped in full. Use -m N to cap files at N
+# bytes; the truncated ones get a "[... truncated ...]" footer.
+# =============================================================================
+set -Eeuo pipefail
+
+OUT=""
+MAX_BYTES="" # empty = unlimited (no per-file cap)
+REDACT=0
+
+die() {
+	printf 'workspace-dump: %s\n' "$*" >&2
+	exit 1
+}
+usage() {
+	sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	exit 0
+}
+
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	-o | --output)
+		[[ $# -ge 2 ]] || die "$1 needs a value"
+		OUT="$2"
+		shift
+		;;
+	-m | --max-bytes)
+		[[ $# -ge 2 ]] || die "$1 needs a value"
+		MAX_BYTES="$2"
+		shift
+		;;
+	--redact) REDACT=1 ;;
+	-h | --help) usage ;;
+	*) die "unknown option: $1 (try --help)" ;;
+	esac
+	shift
+done
+
+if [[ -n "$MAX_BYTES" ]]; then
+	[[ "$MAX_BYTES" =~ ^[0-9]+$ ]] || die "--max-bytes must be a whole number"
+	# 0 means unlimited, same as omitting the flag.
+	if [[ "$MAX_BYTES" == "0" ]]; then
+		MAX_BYTES=""
+	fi
+fi
+
+OUT="${OUT:-$PWD/workspace-dump.txt}"
+OUT_ABS="$(realpath -m -- "$OUT")"
+TMP_ABS="$OUT_ABS.tmp.$$"
+trap 'rm -f -- "$TMP_ABS"' EXIT
+
+IN_GIT=0
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 && IN_GIT=1
+
+REDACT_SED='s/((secret|password|passwd|token|api_?key|private_?key)[A-Za-z0-9_]*[[:space:]]*[=:][[:space:]]*).+/\1<redacted>/I'
+
+list_files() {
+	if [[ "$IN_GIT" -eq 1 ]]; then
+		git ls-files -co --exclude-standard -z
+	else
+		find . \( -name .git -o -name node_modules -o -name .venv -o -name __pycache__ \
+			-o -name dist -o -name build -o -name target -o -name .cache \) -prune \
+			-o -type f -print0 | sed -z 's|^\./||'
+	fi
+}
+
+# Prints the reason and returns 0 when a file must not be dumped by name alone.
+skip_reason() {
+	case "${1##*/}" in
+	.env.example | .env.sample | .env.template) return 1 ;;
+	.env | .env.* | *.pem | *.key | *.p12 | *.pfx | *.jks | *.keystore | id_rsa* | id_ed25519*)
+		echo "possible secret"
+		return 0
+		;;
+	go.sum | package-lock.json | yarn.lock | pnpm-lock.yaml | Cargo.lock | poetry.lock | renv.lock)
+		echo "lockfile"
+		return 0
+		;;
+	esac
+	return 1
+}
+
+tool_version() {
+	command -v "$1" >/dev/null 2>&1 || return 0
+	printf '%-10s %s\n' "$1" "$("$1" "${2:---version}" 2>&1 | head -n1)"
+}
+
+# ---- classify files ---------------------------------------------------------
+mapfile -d '' -t ALL < <(list_files | sort -zu)
+
+INCLUDED=() # paths
+SKIPPED=()  # "path<TAB>reason"
+for f in "${ALL[@]}"; do
+	[[ -n "$f" ]] || continue
+	if [[ "$PWD/$f" == "$OUT_ABS" || "$PWD/$f" == "$TMP_ABS" ]]; then continue; fi
+	if [[ -L "$f" ]]; then
+		SKIPPED+=("$f"$'\t'"symlink -> $(readlink -- "$f")")
+		continue
+	fi
+	[[ -f "$f" ]] || continue # tracked but deleted
+	if reason="$(skip_reason "$f")"; then
+		SKIPPED+=("$f"$'\t'"$reason")
+		continue
+	fi
+	if [[ -s "$f" ]] && ! grep -Iq '' -- "$f" 2>/dev/null; then
+		SKIPPED+=("$f"$'\t'"binary")
+		continue
+	fi
+	INCLUDED+=("$f")
+done
+
+# ---- write the dump ---------------------------------------------------------
+generate() {
+	local cap_display
+	if [[ -n "$MAX_BYTES" ]]; then
+		cap_display="$MAX_BYTES bytes"
+	else
+		cap_display="unlimited"
+	fi
+
+	echo "# Workspace dump"
+	echo "generated : $(date -u +%FT%TZ)"
+	echo "root      : $PWD"
+	echo "per-file cap: $cap_display   redact: $([[ $REDACT -eq 1 ]] && echo on || echo off)"
+
+	if [[ "$IN_GIT" -eq 1 ]]; then
+		echo
+		echo "## git"
+		echo "branch : $(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"
+		echo "head   : $(git log -1 --format='%h %s (%cr)' 2>/dev/null || echo '(no commits yet)')"
+		echo
+		echo "### status (git status --short)"
+		git status --short || true
+		echo
+		echo "### recent commits"
+		git log --oneline -n 10 2>/dev/null || echo "(none)"
+	else
+		echo
+		echo "## git"
+		echo "(not a git repository)"
+	fi
+
+	echo
+	echo "## toolchain"
+	tool_version go version
+	tool_version gcc
+	tool_version cmake
+	tool_version ninja
+	tool_version node
+	tool_version python3
+	tool_version Rscript
+
+	echo
+	echo "## overview"
+	echo "included files: ${#INCLUDED[@]}"
+	echo "skipped files : ${#SKIPPED[@]}"
+	echo "by extension  :"
+	for f in "${INCLUDED[@]}"; do
+		b="${f##*/}"
+		if [[ "$b" == *.* && "$b" != .* ]]; then echo ".${b##*.}"; else echo "(none: ${b})"; fi
+	done | sort | uniq -c | sort -rn | sed 's/^/  /'
+
+	echo
+	echo "## files (bytes  path)"
+	for f in "${INCLUDED[@]}"; do printf '%9d  %s\n' "$(wc -c <"$f")" "$f"; done
+
+	echo
+	echo "## skipped"
+	if [[ ${#SKIPPED[@]} -eq 0 ]]; then echo "(none)"; fi
+	for row in "${SKIPPED[@]}"; do printf '%s  [%s]\n' "${row%%$'\t'*}" "${row#*$'\t'}"; done
+
+	echo
+	echo "## contents"
+	for f in "${INCLUDED[@]}"; do
+		size="$(wc -c <"$f")"
+		printf '\n===== %s (%s bytes) =====\n' "$f" "$size"
+		if ((size == 0)); then
+			echo "(empty)"
+			continue
+		fi
+
+		if [[ -n "$MAX_BYTES" ]]; then
+			# Capped mode: truncate to MAX_BYTES, then optionally redact.
+			if [[ "$REDACT" -eq 1 ]]; then
+				head -c "$MAX_BYTES" -- "$f" | sed -E "$REDACT_SED"
+			else
+				head -c "$MAX_BYTES" -- "$f"
+			fi
+			if ((size > MAX_BYTES)); then
+				printf '\n[... truncated: showing %d of %d bytes ...]\n' "$MAX_BYTES" "$size"
+			fi
+		else
+			# Unlimited mode: dump the whole file.
+			if [[ "$REDACT" -eq 1 ]]; then
+				sed -E "$REDACT_SED" -- "$f"
+			else
+				cat -- "$f"
+			fi
+		fi
+	done
+}
+
+generate >"$TMP_ABS"
+mv -f -- "$TMP_ABS" "$OUT_ABS"
+trap - EXIT
+
+# ---- summary + secret heuristic (stderr, not written into the dump) ---------
+printf 'wrote %s  (%s lines, %s bytes; %d files included, %d skipped)\n' \
+	"$OUT_ABS" "$(wc -l <"$OUT_ABS")" "$(wc -c <"$OUT_ABS")" "${#INCLUDED[@]}" "${#SKIPPED[@]}" >&2
+
+SECRET_RE='(secret|password|passwd|token|api_?key|private_?key)[A-Za-z0-9_]*[[:space:]]*[:=][[:space:]]*["'"'"']?[A-Za-z0-9/+_.-]{12,}'
+if hits="$(grep -nEi -- "$SECRET_RE" "$OUT_ABS" | cut -c1-110 | head -n 10)" && [[ -n "$hits" ]]; then
+	printf '\nREVIEW BEFORE SHARING - lines that look like secrets (line: text):\n%s\n' "$hits" >&2
+	[[ "$REDACT" -eq 1 ]] || printf '(re-run with --redact to mask them)\n' >&2
+else
+	printf 'no obvious secrets found (heuristic - still skim the file before sharing)\n' >&2
+fi

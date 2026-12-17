@@ -148,8 +148,8 @@ static const Rule rules[] = {
 
   RULE(.wintype = WTYPE "DIALOG", .isfloating = 1, .floatpos = "-2x -2y") RULE(.wintype = WTYPE "UTILITY", .isfloating = 1, .floatpos = "-2x -2y") RULE(.wintype = WTYPE "TOOLBAR", .isfloating = 1, .floatpos = "-2x -2y") RULE(.wintype = WTYPE "SPLASH", .isfloating = 1, .floatpos = "-2x -2y")
 
-  // google-chrome
-  RULE(.class = "Google-chrome", .tags = 1 << 0)
+  // // google-chrome
+  // RULE(.class = "Google-chrome", .tags = 1 << 0)
   // vscode
   RULE(.class = "com.microsoft.vscode", .tags = 1 << 0)
 
