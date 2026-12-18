@@ -67,6 +67,42 @@ get_time_remaining() {
 	fi
 }
 
+# Right click (Button 3): show a notification with battery details
+if [ "$CLICK_BUTTON" = "3" ] || [ "$1" = "notify" ]; then
+	if command -v notify-send >/dev/null 2>&1; then
+		details="Status: $bat_status\nCharge: $bat_capacity%"
+		est=$(get_time_remaining)
+		if [ -n "$est" ] && [ "$est" != "Full" ]; then
+			case "$bat_status" in
+			Charging) details="$details\nTime to full: $est" ;;
+			Discharging) details="$details\nTime left: $est" ;;
+			esac
+		fi
+		if [ -r "$BAT_PATH/power_now" ]; then
+			read -r pw <"$BAT_PATH/power_now"
+			details="$details\nPower draw: $((pw / 1000000)).$((pw / 100000 % 10)) W"
+		fi
+		if [ -r "$BAT_PATH/cycle_count" ]; then
+			read -r cyc <"$BAT_PATH/cycle_count"
+			details="$details\nCycles: $cyc"
+		fi
+		for unit in energy:Wh charge:Ah; do
+			kind=${unit%%:*}
+			sym=${unit##*:}
+			if [ -r "$BAT_PATH/${kind}_full" ] && [ -r "$BAT_PATH/${kind}_full_design" ]; then
+				read -r ef <"$BAT_PATH/${kind}_full"
+				read -r ed <"$BAT_PATH/${kind}_full_design"
+				if [ "$ed" -gt 0 ]; then
+					details="$details\nBattery health: $((ef * 100 / ed))% of design capacity"
+					details="$details\nCapacity: $((ef / 1000000)).$(printf %02d $((ef / 10000 % 100))) / $((ed / 1000000)).$(printf %02d $((ed / 10000 % 100))) $sym"
+				fi
+				break
+			fi
+		done
+		notify-send -u low -t 5000 "Battery" "$(printf '%b' "$details")"
+	fi
+fi
+
 # Icon selection based on status and capacity
 # if [ "$bat_status" = "Charging" ]; then
 # 	icon="󰂄"
