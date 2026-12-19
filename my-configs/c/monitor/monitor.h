@@ -16,4 +16,8 @@ void layout_handle(Display* display, const XkbEvent* event);
 int fan_init(void);
 void fan_handle(void);
 
+/* Minute-aligned clock tick: signals the dwmblocks clock block. */
+int clock_init(void);
+void clock_handle(void);
+
 #endif

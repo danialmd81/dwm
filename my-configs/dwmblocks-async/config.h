@@ -24,7 +24,7 @@
     X("", "/home/danial/.local/bin/statusbar/sb-cpu", 5, 7)      \
     X("", "/home/danial/.local/bin/statusbar/sb-battery", 5, 5)  \
     X("", "/home/danial/.local/bin/statusbar/sb-date", 0, 4)     \
-    X("", "/home/danial/.local/bin/statusbar/sb-clock", 60, 1)   \
+    X("", "/home/danial/.local/bin/statusbar/sb-clock", 0, 1)    \
     X("", "/home/danial/.local/bin/statusbar/sb-keyboard", 0, 9)
 
 #endif  // CONFIG_H

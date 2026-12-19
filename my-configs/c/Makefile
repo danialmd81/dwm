@@ -18,7 +18,7 @@ SBDIR   ?= $(BINDIR)/statusbar
 COMMON      := common/common.c
 MONITOR_SRC := $(wildcard monitor/*.c) $(COMMON)
 SB_SRC      := $(wildcard statusbar/*.c) $(COMMON)
-SB_BLOCKS   := cpu memory netspeed
+SB_BLOCKS   := clock cpu memory netspeed
 
 all: $(BUILD)/dwm-monitor $(BUILD)/sb
 

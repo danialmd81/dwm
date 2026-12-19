@@ -30,6 +30,7 @@ void spawn_process_monitor(const char* btop_page, const char* htop_sort);
 /* Notification listing the top 5 processes sorted by a `ps` column. */
 void notify_top_processes(const char* column, const char* title);
 
+int block_clock(const BlockArgs* args);
 int block_cpu(const BlockArgs* args);
 int block_memory(const BlockArgs* args);
 int block_netspeed(const BlockArgs* args);

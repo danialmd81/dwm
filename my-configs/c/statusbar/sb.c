@@ -17,6 +17,7 @@ static const struct
   const char* name;
   int (*run)(const BlockArgs*);
 } blocks[] = {
+  {"clock", block_clock},
   {"cpu", block_cpu},
   {"memory", block_memory},
   {"netspeed", block_netspeed},
@@ -51,7 +52,7 @@ int main(int argc, char* argv[])
     }
   }
 
-  fprintf(stderr, "usage: sb <cpu|memory|netspeed> [toggle]  (or run via an sb-<block> symlink)\n");
+  fprintf(stderr, "usage: sb <clock|cpu|memory|netspeed> [toggle]  (or run via an sb-<block> symlink)\n");
   return EXIT_FAILURE;
 }
 

@@ -38,11 +38,14 @@ int main(void)
   layout_init(display);
   XFlush(display);
 
-  struct pollfd fds[2] = {
+  struct pollfd fds[3] = {
     {.fd = ConnectionNumber(display), .events = POLLIN},
     {.fd = fan_init(), .events = POLLPRI},
   };
-  nfds_t count = fds[1].fd >= 0 ? 2 : 1;
+  fds[2] = (struct pollfd){.fd = clock_init(), .events = POLLIN};
+
+  /* Drop missing optional fds (negative fds are ignored by poll). */
+  nfds_t count = 3;
 
   for (;;)
   {
@@ -71,9 +74,14 @@ int main(void)
       return EXIT_FAILURE;
     }
 
-    if (count > 1 && (fds[1].revents & (POLLPRI | POLLERR)))
+    if (fds[1].revents & (POLLPRI | POLLERR))
     {
       fan_handle();
+    }
+
+    if (fds[2].revents & POLLIN)
+    {
+      clock_handle();
     }
   }
 }
